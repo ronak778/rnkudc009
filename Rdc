@@ -1,4 +1,4 @@
--- ═══════════ UNDOCALL'S HUB V7 — NO MERCY ═══════════
+-- ═══════════ UNDOCALL'S HUB V7 — NO MERCy ═══════════
 local StarterGui = game:GetService("StarterGui")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
