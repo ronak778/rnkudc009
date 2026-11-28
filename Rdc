@@ -1,4 +1,4 @@
--- ═══════════ UNDOCALL'S HUB v7 — NO MERCY ═══════════
+-- ═══════════ UNDOCALL'S HUB v97 — NO MERCY ═══════════
 local StarterGui = game:GetService("StarterGui")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -10,6 +10,10 @@ local ContextActionService = game:GetService("ContextActionService")
 
 local lp = Players.LocalPlayer
 while not lp do task.wait() lp = Players.LocalPlayer end
+
+if type(getgenv) ~= "function" then
+    getgenv = function() return _G end
+end
 
 local ARENA_TELEPORT = Vector3.new(-760, 14, 2040)
 
@@ -1114,10 +1118,34 @@ addToggleRow(movePage, "Infinite Jump", function(enabled) getgenv().infiniteJump
 -- ═══════════ MISC PAGE ═══════════
 local miscPage = addPage("Misc")
 addButtonRow(miscPage, "AntiLag (Potato Mode)", function() applyPotatoGraphics() end)
-addButtonRow(miscPage, "AntiKick", function()
-    notify("AntiKick", "Shield active — blocking false kicks", 5)
-    loadstring(game:HttpGet("https://raw.githubusercontent.com/OBFhm5650lol/AntickLol/refs/heads/main/Anticklol"))()
-end)
+do
+    local installed = false
+    local function installAntiKick()
+        if installed then return true, "already active" end
+        if type(hookmetamethod) ~= "function" or type(getnamecallmethod) ~= "function" or type(newcclosure) ~= "function" then
+            return false, "executor is missing hookmetamethod / getnamecallmethod / newcclosure"
+        end
+        local isOwnCall = type(checkcaller) == "function" and checkcaller or function() return false end
+        local ok, err = pcall(function()
+            local oldNamecall
+            oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+                local method = getnamecallmethod()
+                if self == lp and (method == "Kick" or method == "kick") and not isOwnCall() then
+                    return nil
+                end
+                return oldNamecall(self, ...)
+            end))
+        end)
+        if not ok then return false, tostring(err) end
+        installed = true
+        return true, "client-side Kick calls blocked"
+    end
+
+    addButtonRow(miscPage, "AntiKick", function()
+        local ok, msg = installAntiKick()
+        notify("AntiKick", ok and ("Shield active — " .. msg) or ("Not available — " .. msg), 5)
+    end)
+end
 
 -- ═══════════ SURPRISE PAGE (Includes Snowland) ═══════════
 local surprisePage = addPage("Surprise")
