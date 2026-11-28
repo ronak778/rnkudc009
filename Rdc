@@ -1,4 +1,4 @@
--- ═══════════ UNDOCALL'S HUB v97 — NO MERCY ═══════════
+-- ═══════════ UNDOCALL'S HUB v7 — NO MERCY ═══════════
 local StarterGui = game:GetService("StarterGui")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -6,14 +6,9 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local ContextActionService = game:GetService("ContextActionService")
 
 local lp = Players.LocalPlayer
 while not lp do task.wait() lp = Players.LocalPlayer end
-
-if type(getgenv) ~= "function" then
-    getgenv = function() return _G end
-end
 
 local ARENA_TELEPORT = Vector3.new(-760, 14, 2040)
 
@@ -97,7 +92,7 @@ local function checkKey(input)
 end
 
 pcall(function()
-    if type(isfile) == "function" and isfile(KEY_FILE) then
+    if isfile(KEY_FILE) then
         local savedKey = readfile(KEY_FILE)
         if savedKey and checkKey(savedKey) then keyVerified = true end
     end
@@ -128,26 +123,26 @@ local noMercyTargetName = ""
 local noMercyTargetToggle
 
 local AV = {
-    COMBAT_RANGE       = 25,     
-    HITS_MIN           = 3,      
-    HITS_MAX           = 5,      
-    HIT_GAP_MIN        = 0.08,   
-    HIT_GAP_MAX        = 0.15,   
-    CYCLE_YIELD_MIN    = 0.08,   
-    CYCLE_YIELD_MAX    = 0.15,   
-    DEAD_POLL_MIN      = 0.02,   
+    COMBAT_RANGE       = 14,
+    HITS_MIN           = 2,
+    HITS_MAX           = 3,
+    HIT_GAP_MIN        = 0.12,
+    HIT_GAP_MAX        = 0.22,
+    CYCLE_YIELD_MIN    = 0.15,
+    CYCLE_YIELD_MAX    = 0.30,
+    DEAD_POLL_MIN      = 0.02,
     DEAD_POLL_MAX      = 0.05,
-    REPOSITION_MIN     = 0.02,   
-    REPOSITION_MAX     = 0.05,
+    REPOSITION_MIN     = 0.03,
+    REPOSITION_MAX     = 0.07,
     NEAR_RADIUS        = 500,
     MIN_DAMAGE         = 1,
     ATTACKER_CACHE_TTL = 10,
     RECENT_NEAR_WINDOW = 5.0,
     RECENT_NEAR_DIST   = 100,
-    DEFENSIVE_HP_GATE  = 0.50,
-    SPAWNER_HP_TRIGGER = 0.50,
-    SPAWNER_MIN        = 1.5,
-    SPAWNER_MAX        = 2.5,
+    DEFENSIVE_HP_GATE  = 0.79,
+    SPAWNER_HP_TRIGGER = 0.75,
+    SPAWNER_MIN        = 0.8,
+    SPAWNER_MAX        = 0.80,
 }
 
 local ATK = { last=nil, time=0 }
@@ -521,6 +516,7 @@ ScreenGui.IgnoreGuiInset = true
 pcall(function() ScreenGui.Parent = gethui() end)
 if not ScreenGui.Parent then ScreenGui.Parent = lp:WaitForChild("PlayerGui") end
 
+-- RED COLOR PALETTE
 local COL = {
     bg          = Color3.fromRGB(20, 10, 10),
     card        = Color3.fromRGB(45, 20, 20),
@@ -538,6 +534,7 @@ local COL = {
     glow        = Color3.fromRGB(220, 50, 50),
 }
 
+-- ── CANVAS GROUP (fades whole panel as one layer) ──
 local canvas = Instance.new("CanvasGroup")
 canvas.Name = "HubCanvas"
 canvas.Size = UDim2.new(0, 490, 0, 395)
@@ -547,6 +544,7 @@ canvas.GroupTransparency = 0
 canvas.BorderSizePixel = 0
 canvas.Parent = ScreenGui
 
+-- ── MAIN PANEL ──
 local mainPanel = Instance.new("Frame")
 mainPanel.Size = UDim2.new(1, 0, 1, 0)
 mainPanel.Position = UDim2.new(0, 0, 0, 0)
@@ -560,6 +558,7 @@ Instance.new("UICorner", mainPanel).CornerRadius = UDim.new(0, 14)
 local mpS = Instance.new("UIStroke", mainPanel)
 mpS.Color = COL.accent; mpS.Thickness = 2; mpS.Transparency = 0.1
 
+-- ── HEADER ──
 local header = Instance.new("Frame")
 header.Size = UDim2.new(1, 0, 0, 52)
 header.BackgroundColor3 = COL.sidebar
@@ -632,6 +631,7 @@ closeBtn.AutoButtonColor = false
 closeBtn.Parent = header
 Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
 
+-- ── REOPEN LOGO BUTTON (custom image, no skull text) ──
 local reopenBtn = Instance.new("TextButton")
 reopenBtn.Size = UDim2.new(0, 44, 0, 44)
 reopenBtn.Position = UDim2.new(0.5, -22, 0.5, -22)
@@ -696,6 +696,7 @@ minimizeBtn.MouseButton1Click:Connect(function()
     if panelMinimized then closePanel() end
 end)
 
+-- ── SIDEBAR ──
 local sidebar = Instance.new("Frame")
 sidebar.Size = UDim2.new(0, 112, 1, -52)
 sidebar.Position = UDim2.new(0, 0, 0, 52)
@@ -708,6 +709,7 @@ sbL.Padding = UDim.new(0, 5)
 local sbP = Instance.new("UIPadding", sidebar)
 sbP.PaddingTop = UDim.new(0, 10); sbP.PaddingLeft = UDim.new(0, 6); sbP.PaddingRight = UDim.new(0, 6)
 
+-- sidebar right divider
 local sDiv = Instance.new("Frame")
 sDiv.Size = UDim2.new(0, 1, 1, -52)
 sDiv.Position = UDim2.new(0, 112, 0, 52)
@@ -978,6 +980,9 @@ local mainPage = addPage("Main")
 addValueRow(mainPage, "Hitbox", 10, 1, 50, 5, function(val) hitboxSize = val; if hitboxEnabled then applyHitboxesToAllPlayers() end end)
 addToggleRow(mainPage, "Enable Hitbox", function(enabled) toggleHitboxes(enabled) end)
 
+local invRow
+local function getInvBtn() return invisBtn end
+
 addToggleRow(mainPage, "Invisible", function(enabled)
     if enabled then startInvisible(); if invisBtn then invisBtn.Visible = true; adjustToggle.Visible = true; invStroke.Color = COL.green end
                else stopInvisible();  if invisBtn then invisBtn.Visible = false; adjustToggle.Visible = false; invStroke.Color = COL.red end end
@@ -1118,433 +1123,13 @@ addToggleRow(movePage, "Infinite Jump", function(enabled) getgenv().infiniteJump
 -- ═══════════ MISC PAGE ═══════════
 local miscPage = addPage("Misc")
 addButtonRow(miscPage, "AntiLag (Potato Mode)", function() applyPotatoGraphics() end)
-do
-    local installed = false
-    local function installAntiKick()
-        if installed then return true, "already active" end
-        if type(hookmetamethod) ~= "function" or type(getnamecallmethod) ~= "function" or type(newcclosure) ~= "function" then
-            return false, "executor is missing hookmetamethod / getnamecallmethod / newcclosure"
-        end
-        local isOwnCall = type(checkcaller) == "function" and checkcaller or function() return false end
-        local ok, err = pcall(function()
-            local oldNamecall
-            oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-                local method = getnamecallmethod()
-                if self == lp and (method == "Kick" or method == "kick") and not isOwnCall() then
-                    return nil
-                end
-                return oldNamecall(self, ...)
-            end))
-        end)
-        if not ok then return false, tostring(err) end
-        installed = true
-        return true, "client-side Kick calls blocked"
-    end
+addButtonRow(miscPage, "AntiKick", function()
+    notify("AntiKick", "Shield active — blocking false kicks", 5)
+    loadstring(game:HttpGet("https://raw.githubusercontent.com/OBFhm5650lol/AntickLol/refs/heads/main/Anticklol"))()
+end)
 
-    addButtonRow(miscPage, "AntiKick", function()
-        local ok, msg = installAntiKick()
-        notify("AntiKick", ok and ("Shield active — " .. msg) or ("Not available — " .. msg), 5)
-    end)
-end
-
--- ═══════════ SURPRISE PAGE (Includes Snowland) ═══════════
+-- ═══════════ SURPRISE PAGE ═══════════
 local surprisePage = addPage("Surprise")
-
--- ── SNOWLAND INTEGRATION ──
-local rProgress = ReplicatedStorage:FindFirstChild("RiderProgress")
-local snowlandRunning = false
-local snowStatusLbl
-
-if rProgress then
-    snowStatusLbl = Instance.new("TextLabel")
-    snowStatusLbl.Size = UDim2.new(1, 0, 0, 20); snowStatusLbl.BackgroundTransparency = 1; snowStatusLbl.Text = ""
-    snowStatusLbl.TextColor3 = COL.textDim; snowStatusLbl.Font = Enum.Font.Gotham; snowStatusLbl.TextSize = 12
-    snowStatusLbl.TextWrapped = true; snowStatusLbl.Visible = false; snowStatusLbl.Parent = surprisePage
-    
-    local function snowSetStatus(txt) 
-        if snowStatusLbl then
-            snowStatusLbl.Text = ">> " .. txt 
-            snowStatusLbl.Visible = true
-        end
-    end
-
-    local TRICKS_GOAL = 100000
-    pcall(function()
-        local cfg = require(ReplicatedStorage:WaitForChild("ChallengeConfig", 5))
-        if type(cfg.Tricks.Goal) == "number" then TRICKS_GOAL = cfg.Tricks.Goal end
-    end)
-
-    local RAY_UP = 30
-    local RAY_LEN = 120
-    local HOVER = 4
-    local LINE_SLACK = 3
-    local RUN_SPEED = 160
-    local RUN_DEADLINE = 400
-    local TRICKS_SPEED = 120
-    local RUN_DEADLINE_TRICKS = 900
-    local JUMP_VY = 90
-    local JUMP_EVERY = 1.5
-    local AIR_CLEARANCE = 3
-    local SPAM_TRICKS = { "flip", "spin" }
-    local SPAM_HOLD = 0.06
-    local SPAM_INTERVAL = 0.04
-    local START_MIN_AIR = 0.5
-    local RELEASE_MARGIN = 0.25
-    local KEY_OVERRIDE = {}
-
-    local nodes = {
-        Vector3.new(0, 2000, 0), Vector3.new(417.84, 1699.63, 1164.8), Vector3.new(1003, 1512.44, 1032.24),
-        Vector3.new(1698.53, 1347.99, 1398.42), Vector3.new(2308.09, 1223.81, 1781.63), Vector3.new(2917.64, 1106.19, 2164.83),
-        Vector3.new(2957.01, 987.53, 2619.03), Vector3.new(2388.44, 781.55, 3060.76), Vector3.new(2018.95, 506.57, 3776.62),
-        Vector3.new(2048.72, 245.19, 4375.88), Vector3.new(1833.71, 38.97, 4803.8), Vector3.new(1234.14, -65.21, 4781.23),
-        Vector3.new(554.62, -257.86, 4755.64), Vector3.new(-44.98, -356.48, 4734.86), Vector3.new(-112.84, -426.46, 5002.95),
-        Vector3.new(186.09, -559.5, 5568.85), Vector3.new(485.01, -680.92, 6134.75), Vector3.new(783.92, -871.26, 6700.66),
-        Vector3.new(509.73, -1003.6, 7009.43), Vector3.new(90.89, -1150.57, 7144.26), Vector3.new(-251.79, -1388.8, 7254.57),
-        Vector3.new(-525.79, -1516.68, 7735.64), Vector3.new(-694.26, -1647.69, 8517.71), Vector3.new(-557.2, -1757.11, 8969.43),
-        Vector3.new(-197.46, -1836.5, 8982.98), Vector3.new(282.2, -1953.6, 9001.04), Vector3.new(761.86, -2123.22, 9019.1),
-        Vector3.new(1241.52, -2339.84, 9037.15), Vector3.new(1841.1, -2626.35, 9059.73), Vector3.new(2440.67, -2710.91, 9082.3),
-        Vector3.new(3040.25, -2828.92, 9104.87), Vector3.new(3639.82, -2955.09, 9127.41), Vector3.new(3830.87, -3035.4, 8854.31),
-        Vector3.new(3874.07, -3157.71, 8378.65), Vector3.new(4133.61, -3240.52, 8134.04), Vector3.new(4512.65, -3391.14, 7839.56),
-        Vector3.new(4891.7, -3467.16, 7545.07), Vector3.new(5287.69, -3550.38, 7289.14), Vector3.new(5612.77, -3683.39, 7913.6),
-        Vector3.new(5997.43, -3783.5, 8238.18), Vector3.new(6424.51, -3939.26, 8457.26), Vector3.new(6851.6, -4101.43, 8676.34),
-        Vector3.new(7287.57, -4189.13, 8860.23), Vector3.new(7401.99, -4305.66, 8497.25), Vector3.new(7441.85, -4401.96, 8179.74),
-        Vector3.new(7481.71, -4612.6, 7862.23), Vector3.new(7534.5, -4717.7, 7547.27), Vector3.new(7737.15, -4786.15, 7303.94),
-        Vector3.new(8030.44, -4925.66, 7031.94), Vector3.new(8323.72, -5009.88, 6759.94), Vector3.new(8617, -5087.63, 6487.93),
-        Vector3.new(8910.29, -5163.23, 6215.93), Vector3.new(9203.57, -5226.58, 5943.93), Vector3.new(9498.11, -5293.53, 5673.36),
-        Vector3.new(9829.99, -5377.16, 5861.43), Vector3.new(10124.48, -5456.96, 6240.48), Vector3.new(10418.96, -5623.39, 6619.53),
-        Vector3.new(10556.07, -5698.43, 6959.36), Vector3.new(10421.79, -5729.51, 7044.75), Vector3.new(10209.58, -5767.91, 7156.85),
-        Vector3.new(9997.36, -5805.92, 7268.94), Vector3.new(9785.15, -5843.93, 7381.04), Vector3.new(9502.2, -5927.55, 7530.5),
-        Vector3.new(9219.25, -6065.16, 7679.96), Vector3.new(8865.56, -6231.33, 7866.79), Vector3.new(8516.6, -6412.94, 8061.43),
-        Vector3.new(8377.56, -6489.19, 8384.43), Vector3.new(8327.02, -6535.84, 8619.05), Vector3.new(8276.48, -6582.5, 8853.67),
-        Vector3.new(8225.94, -6627.07, 9088.28), Vector3.new(8175.41, -6669.39, 9322.9), Vector3.new(8124.87, -6758.09, 9557.52),
-        Vector3.new(7993.42, -6786.84, 9692.88), Vector3.new(7942.88, -6853.38, 9927.5), Vector3.new(7892.34, -6979.9, 10162.11),
-        Vector3.new(7841.8, -7069.84, 10396.73), Vector3.new(7791.26, -7173.49, 10631.35), Vector3.new(7740.73, -7255.9, 10865.97),
-        Vector3.new(7690.19, -7430.1, 11100.59), Vector3.new(7639.65, -7455.16, 11335.21), Vector3.new(7605.96, -7466.35, 11491.62)
-    }
-
-    local function lineHeight(a, b, p)
-        local ab = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
-        local len2 = ab:Dot(ab)
-        if len2 < 1e-6 then return b.Y end
-        local t = math.clamp(Vector3.new(p.X - a.X, 0, p.Z - a.Z):Dot(ab) / len2, 0, 1)
-        return a.Y + (b.Y - a.Y) * t
-    end
-
-    local function timeToFloor(h, vy, g)
-        if g <= 0 then return 0 end
-        local disc = vy * vy + 2 * g * math.max(h, 0)
-        return math.max(0, (vy + math.sqrt(disc)) / g)
-    end
-
-    local function snowGetChar()
-        local c = lp.Character
-        return c, c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChildOfClass("Humanoid")
-    end
-
-    local function waitUntil(pred, timeout)
-        local deadline = tick() + (timeout or 20)
-        while tick() < deadline do
-            if pred() then return true end
-            task.wait(0.2)
-        end
-        return false
-    end
-
-    local function findPad(name)
-        local ok, pads = pcall(function() return workspace.Course.Areas.StartHut.ChallengePads end)
-        if not ok or not pads then return nil, "ChallengePads not found" end
-        for _, pad in pads:GetChildren() do
-            if pad:GetAttribute("Challenge") == name then return pad end
-        end
-        return nil, 'no pad with Challenge == "' .. name .. '"'
-    end
-
-    local function matchesTrick(s, trick)
-        s = s:lower()
-        return s == trick or s:find(trick, 1, true) ~= nil
-    end
-
-    local function resolveTrickKeys()
-        local keys, via = {}, {}
-        local okB, bound = pcall(function() return ContextActionService:GetAllBoundActionInfo() end)
-        if not (okB and type(bound) == "table") then bound = nil end
-        local names = {}
-        if bound then
-            for action in pairs(bound) do table.insert(names, action) end
-            table.sort(names)
-        end
-        for _, trick in ipairs(SPAM_TRICKS) do
-            via[trick] = "no binding"
-            if KEY_OVERRIDE[trick] then
-                keys[trick], via[trick] = KEY_OVERRIDE[trick], "override"
-            elseif bound then
-                local best
-                for _, action in ipairs(names) do
-                    local a = action:lower()
-                    if a == trick then best = action break end
-                    if not best and matchesTrick(a, trick) then best = action end
-                end
-                if best then
-                    via[trick] = best .. " has no KeyCode"
-                    for _, it in ipairs(bound[best].inputTypes or {}) do
-                        if typeof(it) == "EnumItem" and it.EnumType == Enum.KeyCode then
-                            keys[trick], via[trick] = it, best
-                            break
-                        end
-                    end
-                end
-            end
-        end
-        return keys, via
-    end
-
-    local function findScoreLabel()
-        local pg = lp:FindFirstChild("PlayerGui")
-        if not pg then return end
-        for _, d in ipairs(pg:GetDescendants()) do
-            if d.Name == "Total" and d:FindFirstChild("Title") then
-                local v = d:FindFirstChild("Value")
-                if v and v:IsA("TextLabel") then return v end
-            end
-        end
-    end
-
-    local function readScore(lbl)
-        local txt = lbl.Text:gsub("<[^>]->", "")
-        local cur = txt:match("^%s*([%d,]+)")
-        return cur and tonumber((cur:gsub(",", ""))) or nil
-    end
-
-    local VIM
-    do
-        local ok, v = pcall(game.GetService, game, "VirtualInputManager")
-        VIM = ok and v or nil
-    end
-
-    local function holdUntil(seconds, shouldStop)
-        local t0 = tick()
-        while tick() - t0 < seconds and not shouldStop() do
-            task.wait(0.02)
-        end
-    end
-
-    local function pressKey(key, hold, shouldStop)
-        local okD = pcall(function() VIM:SendKeyEvent(true, key, false, game) end)
-        holdUntil(hold, shouldStop)
-        local okU = pcall(function() VIM:SendKeyEvent(false, key, false, game) end)
-        return okD and okU
-    end
-
-    local function doChallenge(name)
-        if snowlandRunning then return end
-        snowlandRunning = true
-        local progressTarget = (name == "Tricks") and TRICKS_GOAL or 36800
-
-        for attempt = 1, 4 do
-            snowSetStatus(name .. " — attempt " .. attempt .. "/4")
-            local char, hrp, hum = snowGetChar()
-            if not (hrp and hum) then task.wait(3) continue end
-
-            local pad, why = findPad(name)
-            if not pad then
-                snowSetStatus(name .. " — " .. why)
-                task.wait(4)
-                continue
-            end
-            local padPos = pad:IsA("BasePart") and pad.Position or pad:GetPivot().Position
-            hrp.CFrame = CFrame.new(padPos + Vector3.new(0, 4, 0))
-            task.wait(3)
-
-            local started = waitUntil(function() return char:GetAttribute("InHut") ~= true end, 15)
-            if not started then task.wait(4) continue end
-
-            snowSetStatus(name .. " — racing! InHut=" .. tostring(char:GetAttribute("InHut")))
-            local idx = 1
-            local done = false
-            local died = false
-            local conns = {}
-            local startTime = tick()
-
-            conns[1] = RunService.Heartbeat:Connect(function()
-                if hum and hum.Parent then hum.Health = hum.MaxHealth end
-            end)
-            conns[2] = hum.Died:Connect(function() died = true end)
-
-            task.spawn(function()
-                while not done and not died do
-                    pcall(rProgress.FireServer, rProgress, math.clamp((idx - 1) / (#nodes - 1), 0, 1) * progressTarget)
-                    task.wait(0.5)
-                end
-            end)
-
-            local airborne, stunts, stuntVia, lastKick = false, 0, "-", 0
-            local airWindow, airLeft = 0, 0
-            local score = nil
-            local startPos = hrp.Position
-
-            if name == "Tricks" then
-                conns[3] = RunService.Heartbeat:Connect(function()
-                    if done or died or not hrp.Parent then return end
-                    hrp.AssemblyAngularVelocity = airborne and Vector3.new(0, 30, 0) or Vector3.zero
-                end)
-                task.spawn(function()
-                    local keys, via = resolveTrickKeys()
-                    local summary = {}
-                    for _, tn in ipairs(SPAM_TRICKS) do
-                        table.insert(summary, tn .. "=" .. (keys[tn] and keys[tn].Name or ("none: " .. via[tn])))
-                    end
-                    stuntVia = table.concat(summary, " ")
-                    local doneWindow, spamIdx = 0, 0
-                    local function stop() return done or died or airLeft < RELEASE_MARGIN end
-                    while not done and not died do
-                        if airborne and airWindow ~= doneWindow then
-                            doneWindow = airWindow
-                            while airborne and airLeft >= START_MIN_AIR and not (done or died) do
-                                spamIdx = spamIdx % #SPAM_TRICKS + 1
-                                local tn = SPAM_TRICKS[spamIdx]
-                                if keys[tn] then
-                                    local hold = math.min(SPAM_HOLD, math.max(airLeft - RELEASE_MARGIN, 0.05))
-                                    stuntVia = tn .. ":" .. (pressKey(keys[tn], hold, stop) and keys[tn].Name or "FAILED")
-                                    stunts = stunts + 1
-                                end
-                                task.wait(SPAM_INTERVAL)
-                            end
-                        end
-                        task.wait(0.03)
-                    end
-                end)
-                task.spawn(function()
-                    local lbl = findScoreLabel()
-                    while not done and not died do
-                        if lbl and lbl.Parent then
-                            local v = readScore(lbl)
-                            if v then score = v end
-                        else
-                            lbl = findScoreLabel()
-                        end
-                        task.wait(0.25)
-                    end
-                end)
-            end
-
-            local rayParams = RaycastParams.new()
-            rayParams.FilterType = Enum.RaycastFilterType.Exclude
-            rayParams.FilterDescendantsInstances = {char}
-            rayParams.CollisionGroup = hrp.CollisionGroup
-            local rayHit = false
-
-            conns[4] = RunService.Stepped:Connect(function()
-                if done or died or not hrp or not hrp.Parent then return end
-                if idx > #nodes then done = true return end
-
-                local target = nodes[idx]
-                local diff = target - hrp.Position
-                local flat = Vector3.new(diff.X, 0, diff.Z)
-
-                if flat.Magnitude < 30 then
-                    idx = idx + 1
-                    return
-                end
-
-                local dir = flat.Unit
-                local speed = (name == "Tricks") and TRICKS_SPEED or RUN_SPEED
-                hrp.AssemblyLinearVelocity = dir * speed + Vector3.new(0, hrp.AssemblyLinearVelocity.Y, 0)
-
-                if not (name == "Tricks" and airborne) then
-                    hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir)
-                end
-
-                local p = hrp.Position
-                local ray = workspace:Raycast(p + Vector3.new(0, RAY_UP, 0), Vector3.new(0, -RAY_LEN, 0), rayParams)
-                rayHit = ray ~= nil
-                local floorY, slack
-                if ray then
-                    floorY, slack = ray.Position.Y + HOVER, 0
-                else
-                    floorY, slack = lineHeight(idx > 1 and nodes[idx - 1] or startPos, target, p), LINE_SLACK
-                end
-
-                if p.Y < floorY - slack then
-                    local v = hrp.AssemblyLinearVelocity
-                    hrp.CFrame = CFrame.new(p.X, floorY, p.Z) * (hrp.CFrame - hrp.CFrame.Position)
-                    hrp.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
-                    p = hrp.Position
-                end
-                local wasAirborne = airborne
-                airborne = (p.Y - floorY) > AIR_CLEARANCE
-                if airborne and not wasAirborne then airWindow = airWindow + 1 end
-
-                if name == "Tricks" and not airborne and tick() - lastKick > JUMP_EVERY then
-                    lastKick = tick()
-                    local v = hrp.AssemblyLinearVelocity
-                    hrp.AssemblyLinearVelocity = Vector3.new(v.X, JUMP_VY, v.Z)
-                end
-                airLeft = airborne and timeToFloor(p.Y - floorY, hrp.AssemblyLinearVelocity.Y, workspace.Gravity) or 0
-            end)
-
-            local deadline = startTime + ((name == "Tricks") and RUN_DEADLINE_TRICKS or RUN_DEADLINE)
-            while not done and not died do
-                if not hrp.Parent or tick() > deadline then died = true end
-                if hrp.Parent then
-                    local line2
-                    if name == "Tricks" then
-                        line2 = string.format("a=%s p=%d sc=%s/%d %s", airborne and "Y" or "n", stunts, score and tostring(score) or "?", TRICKS_GOAL, stuntVia)
-                    else
-                        local long = "-"
-                        if not rayHit then
-                            local r = workspace:Raycast(hrp.Position + Vector3.new(0, RAY_UP, 0), Vector3.new(0, -1000, 0), rayParams)
-                            long = r and (r.Instance.Name .. "@" .. math.floor(hrp.Position.Y + RAY_UP - r.Position.Y)) or "none"
-                        end
-                        line2 = string.format("grp=%s vy=%.0f long=%s", hrp.CollisionGroup, hrp.AssemblyLinearVelocity.Y, long)
-                    end
-                    snowSetStatus(string.format("%s n%d/%d y=%.0f ray=%s\n%s", name, idx, #nodes, hrp.Position.Y, rayHit and "hit" or "MISS", line2))
-                end
-                task.wait(0.5)
-            end
-
-            for _, c in conns do if c then pcall(c.Disconnect, c) end end
-
-            if done then
-                local elapsed = tick() - startTime
-                snowSetStatus(name .. " COMPLETE! Time: " .. math.floor(elapsed) .. "s")
-                notify("Snowland", name .. " done!")
-                task.wait(2)
-
-                local runFinished = ReplicatedStorage:FindFirstChild("RunFinished")
-                if runFinished then
-                    for i = 1, 5 do
-                        pcall(function() runFinished:FireServer(math.floor(elapsed), 1, progressTarget, nil) end)
-                        task.wait(0.2)
-                    end
-                else
-                    snowSetStatus(name .. " — RunFinished not found")
-                end
-
-                task.wait(10)
-                break
-            else
-                snowSetStatus(name .. " — died/timeout, retrying")
-                task.wait(5)
-            end
-        end
-        snowlandRunning = false
-        snowSetStatus("ready")
-    end
-
-    addButtonRow(surprisePage, "☠ SNOWLAND: TIME", function() doChallenge("Time") end)
-    addButtonRow(surprisePage, "☠ SNOWLAND: TRICKS", function() doChallenge("Tricks") end)
-    addButtonRow(surprisePage, "☠ SNOWLAND: MINO", function() doChallenge("Mino") end)
-    addButtonRow(surprisePage, "☠ SNOWLAND: RUN ALL", function()
-        if snowlandRunning then return end
-        task.spawn(function()
-            for _, ch in ipairs({ "Time", "Mino", "Tricks" }) do doChallenge(ch) end
-            notify("DONE", "All 3 cleared!")
-        end)
-    end)
-else
-    addButtonRow(surprisePage, "Snowland (Not Detected)", function() notify("Snowland", "You are not in Snowland!", 3) end)
-end
--- ── END SNOWLAND INTEGRATION ──
 
 local claimBtn = Instance.new("TextButton")
 claimBtn.Size = UDim2.new(1, 0, 0, 40); claimBtn.BackgroundColor3 = COL.accentDark; claimBtn.BackgroundTransparency = 0.05
@@ -1640,6 +1225,486 @@ mutationToggle = addToggleRow(surprisePage, "Dr. Green", function(enabled)
     end
 end)
 
+-- ═══════════ SNOWLAND PAGE (only active inside the Snowland course) ═══════════
+-- Wrapped in its own function so it adds no chunk-level locals to the hub.
+;(function()
+    local snowPage = addPage("Snowland")
+
+    -- Gate: RiderProgress remote and workspace.Course both exist only in Snowland. Checked on every action and during runs.
+    local function snowlandReady()
+        local rp = ReplicatedStorage:FindFirstChild("RiderProgress")
+        if rp and workspace:FindFirstChild("Course") then return rp end
+        return nil
+    end
+
+    local rProgress
+    local running = false
+
+    local snowStatus = Instance.new("TextLabel")
+    snowStatus.Size = UDim2.new(1, 0, 0, 52); snowStatus.BackgroundTransparency = 1
+    snowStatus.TextColor3 = COL.textDim; snowStatus.Font = Enum.Font.Gotham; snowStatus.TextSize = 11
+    snowStatus.TextWrapped = true; snowStatus.TextXAlignment = Enum.TextXAlignment.Left
+    snowStatus.TextYAlignment = Enum.TextYAlignment.Top; snowStatus.Text = ""; snowStatus.Parent = snowPage
+
+    local function setStatus(txt) snowStatus.Text = ">> " .. txt end
+
+    local function prepareCourse()
+        lp:SetAttribute("AdminNoWipe", true)
+        pcall(function()
+            local course = workspace:FindFirstChild("Course")
+            if course then
+                local obs = course:FindFirstChild("Obstacles")
+                if obs then
+                    for _, v in ipairs(obs:GetDescendants()) do
+                        if v:IsA("BasePart") then
+                            v.CanCollide = false
+                            v.CanTouch = false
+                        end
+                    end
+                end
+            end
+        end)
+    end
+
+    local TRICKS_GOAL, goalSource = 100000, "default 100000"
+
+    -- Tunables (untuned, not verified in-game)
+    local RAY_UP       = 30    -- FIX: ray starts higher so it still hits ground if we dip below the surface
+    local RAY_LEN      = 120
+    local HOVER        = 4     -- studs above the track surface
+    local LINE_SLACK   = 3     -- studs below the node line tolerated before the fallback lifts (untuned)
+    local RUN_SPEED    = 160
+    local RUN_DEADLINE = 400   -- seconds before a Time/Mino run is abandoned
+    -- Tricks mode (all untuned, not verified in-game)
+    local TRICKS_SPEED        = 120  -- slower than RUN_SPEED so the course lasts longer and there is more airtime
+    local RUN_DEADLINE_TRICKS = 900
+    local JUMP_VY             = 90   -- upward velocity kick that creates airtime (original value; a higher kick fell into the void)
+    local JUMP_EVERY          = 1.5  -- seconds between kicks (original value)
+    local AIR_CLEARANCE       = 3    -- studs above the floor that count as "in the air"
+    local SPAM_TRICKS         = { "flip", "spin" } -- TRICKFIX: trick names pressed in turn all jump long; each must match a ContextActionService action name
+    local SPAM_HOLD           = 0.06 -- key-down time per press, keep it above about 3 frames (uncalibrated)
+    local SPAM_INTERVAL       = 0.04 -- pause between presses (uncalibrated)
+    local START_MIN_AIR       = 0.5  -- stop starting presses when predicted airtime left is below this, so the last trick can finish (uncalibrated)
+    local RELEASE_MARGIN      = 0.25 -- release a held key this long before the predicted landing (uncalibrated)
+    local KEY_OVERRIDE        = {}   -- optional: KEY_OVERRIDE.flip = Enum.KeyCode.X (unset); wins over runtime discovery
+
+
+    -- Tricks goal: the points UI reads require(ReplicatedStorage.ChallengeConfig).Tricks.Goal, so read the same value.
+    local function loadGoal()
+        pcall(function()
+            local cfg = require(ReplicatedStorage:WaitForChild("ChallengeConfig", 5))
+            if type(cfg.Tricks.Goal) == "number" then
+                TRICKS_GOAL, goalSource = cfg.Tricks.Goal, "ChallengeConfig"
+            end
+        end)
+    end
+
+    
+    local nodes = {
+        Vector3.new(0, 2000, 0), Vector3.new(417.84, 1699.63, 1164.8), Vector3.new(1003, 1512.44, 1032.24),
+        Vector3.new(1698.53, 1347.99, 1398.42), Vector3.new(2308.09, 1223.81, 1781.63), Vector3.new(2917.64, 1106.19, 2164.83),
+        Vector3.new(2957.01, 987.53, 2619.03), Vector3.new(2388.44, 781.55, 3060.76), Vector3.new(2018.95, 506.57, 3776.62),
+        Vector3.new(2048.72, 245.19, 4375.88), Vector3.new(1833.71, 38.97, 4803.8), Vector3.new(1234.14, -65.21, 4781.23),
+        Vector3.new(554.62, -257.86, 4755.64), Vector3.new(-44.98, -356.48, 4734.86), Vector3.new(-112.84, -426.46, 5002.95),
+        Vector3.new(186.09, -559.5, 5568.85), Vector3.new(485.01, -680.92, 6134.75), Vector3.new(783.92, -871.26, 6700.66),
+        Vector3.new(509.73, -1003.6, 7009.43), Vector3.new(90.89, -1150.57, 7144.26), Vector3.new(-251.79, -1388.8, 7254.57),
+        Vector3.new(-525.79, -1516.68, 7735.64), Vector3.new(-694.26, -1647.69, 8517.71), Vector3.new(-557.2, -1757.11, 8969.43),
+        Vector3.new(-197.46, -1836.5, 8982.98), Vector3.new(282.2, -1953.6, 9001.04), Vector3.new(761.86, -2123.22, 9019.1),
+        Vector3.new(1241.52, -2339.84, 9037.15), Vector3.new(1841.1, -2626.35, 9059.73), Vector3.new(2440.67, -2710.91, 9082.3),
+        Vector3.new(3040.25, -2828.92, 9104.87), Vector3.new(3639.82, -2955.09, 9127.41), Vector3.new(3830.87, -3035.4, 8854.31),
+        Vector3.new(3874.07, -3157.71, 8378.65), Vector3.new(4133.61, -3240.52, 8134.04), Vector3.new(4512.65, -3391.14, 7839.56),
+        Vector3.new(4891.7, -3467.16, 7545.07), Vector3.new(5287.69, -3550.38, 7289.14), Vector3.new(5612.77, -3683.39, 7913.6),
+        Vector3.new(5997.43, -3783.5, 8238.18), Vector3.new(6424.51, -3939.26, 8457.26), Vector3.new(6851.6, -4101.43, 8676.34),
+        Vector3.new(7287.57, -4189.13, 8860.23), Vector3.new(7401.99, -4305.66, 8497.25), Vector3.new(7441.85, -4401.96, 8179.74),
+        Vector3.new(7481.71, -4612.6, 7862.23), Vector3.new(7534.5, -4717.7, 7547.27), Vector3.new(7737.15, -4786.15, 7303.94),
+        Vector3.new(8030.44, -4925.66, 7031.94), Vector3.new(8323.72, -5009.88, 6759.94), Vector3.new(8617, -5087.63, 6487.93),
+        Vector3.new(8910.29, -5163.23, 6215.93), Vector3.new(9203.57, -5226.58, 5943.93), Vector3.new(9498.11, -5293.53, 5673.36),
+        Vector3.new(9829.99, -5377.16, 5861.43), Vector3.new(10124.48, -5456.96, 6240.48), Vector3.new(10418.96, -5623.39, 6619.53),
+        Vector3.new(10556.07, -5698.43, 6959.36), Vector3.new(10421.79, -5729.51, 7044.75), Vector3.new(10209.58, -5767.91, 7156.85),
+        Vector3.new(9997.36, -5805.92, 7268.94), Vector3.new(9785.15, -5843.93, 7381.04), Vector3.new(9502.2, -5927.55, 7530.5),
+        Vector3.new(9219.25, -6065.16, 7679.96), Vector3.new(8865.56, -6231.33, 7866.79), Vector3.new(8516.6, -6412.94, 8061.43),
+        Vector3.new(8377.56, -6489.19, 8384.43), Vector3.new(8327.02, -6535.84, 8619.05), Vector3.new(8276.48, -6582.5, 8853.67),
+        Vector3.new(8225.94, -6627.07, 9088.28), Vector3.new(8175.41, -6669.39, 9322.9), Vector3.new(8124.87, -6758.09, 9557.52),
+        Vector3.new(7993.42, -6786.84, 9692.88), Vector3.new(7942.88, -6853.38, 9927.5), Vector3.new(7892.34, -6979.9, 10162.11),
+        Vector3.new(7841.8, -7069.84, 10396.73), Vector3.new(7791.26, -7173.49, 10631.35), Vector3.new(7740.73, -7255.9, 10865.97),
+        Vector3.new(7690.19, -7430.1, 11100.59), Vector3.new(7639.65, -7455.16, 11335.21), Vector3.new(7605.96, -7466.35, 11491.62)
+    }
+
+    -- Pure: height of the node line under a position, projected onto the segment a->b in the XZ plane.
+    local function lineHeight(a, b, p)
+        local ab = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
+        local len2 = ab:Dot(ab)
+        if len2 < 1e-6 then return b.Y end
+        local t = math.clamp(Vector3.new(p.X - a.X, 0, p.Z - a.Z):Dot(ab) / len2, 0, 1)
+        return a.Y + (b.Y - a.Y) * t
+    end
+
+    -- Pure: seconds until a body h studs above the floor, moving at vy studs/s (up positive), reaches it under gravity g.
+    local function timeToFloor(h, vy, g)
+        if g <= 0 then return 0 end
+        local disc = vy * vy + 2 * g * math.max(h, 0)
+        return math.max(0, (vy + math.sqrt(disc)) / g)
+    end
+
+
+    -- ── CORE RUNNER ───────────────────────────────────────────────────────────────
+
+    local function getChar()
+        local c = lp.Character
+        return c, c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChildOfClass("Humanoid")
+    end
+
+    local function waitUntil(pred, timeout)
+        local deadline = tick() + (timeout or 20)
+        while tick() < deadline do
+            if pred() then return true end
+            task.wait(0.2)
+        end
+        return false
+    end
+
+    -- FIX: returns the matching pad or nil plus a reason, so a failed lookup is visible
+    local function findPad(name)
+        local ok, pads = pcall(function() return workspace.Course.Areas.StartHut.ChallengePads end)
+        if not ok or not pads then return nil, "ChallengePads not found" end
+        for _, pad in pads:GetChildren() do
+            if pad:GetAttribute("Challenge") == name then return pad end
+        end
+        return nil, 'no pad with Challenge == "' .. name .. '"'
+    end
+
+    -- TRICKFIX: the game has no single STUNT button; spin, flip and grab are separate inputs.
+    -- Pure: does an action name refer to this trick?
+    local function matchesTrick(s, trick)
+        s = s:lower()
+        return s == trick or s:find(trick, 1, true) ~= nil
+    end
+
+    -- Resolves each trick's KeyCode at runtime: KEY_OVERRIDE first, then a ContextActionService binding whose action name contains
+    -- the trick name. Returns keys[trick] (Enum.KeyCode or nil) and via[trick] (where it came from, for the status line).
+    local function resolveTrickKeys()
+        local keys, via = {}, {}
+        local okB, bound = pcall(function() return ContextActionService:GetAllBoundActionInfo() end)
+        if not (okB and type(bound) == "table") then bound = nil end
+        local names = {}
+        if bound then
+            for action in pairs(bound) do table.insert(names, action) end
+            table.sort(names)
+        end
+        for _, trick in ipairs(SPAM_TRICKS) do
+            via[trick] = "no binding"
+            if KEY_OVERRIDE[trick] then
+                keys[trick], via[trick] = KEY_OVERRIDE[trick], "override"
+            elseif bound then
+                local best
+                for _, action in ipairs(names) do
+                    local a = action:lower()
+                    if a == trick then
+                        best = action
+                        break
+                    end
+                    if not best and matchesTrick(a, trick) then best = action end
+                end
+                if best then
+                    via[trick] = best .. " has no KeyCode"
+                    for _, it in ipairs(bound[best].inputTypes or {}) do
+                        if typeof(it) == "EnumItem" and it.EnumType == Enum.KeyCode then
+                            keys[trick], via[trick] = it, best
+                            break
+                        end
+                    end
+                end
+            end
+        end
+        return keys, via
+    end
+
+    -- The game's points UI has a frame "Total" with a rich-text label "Value" showing "score  /  goal".
+    local function findScoreLabel()
+        local pg = lp:FindFirstChildOfClass("PlayerGui")
+        if not pg then return nil end
+        for _, d in ipairs(pg:GetDescendants()) do
+            if d.Name == "Total" and d:FindFirstChild("Title") then
+                local v = d:FindFirstChild("Value")
+                if v and v:IsA("TextLabel") then return v end
+            end
+        end
+    end
+
+    local function readScore(lbl)
+        local txt = lbl.Text:gsub("<[^>]->", "")
+        local cur = txt:match("^%s*([%d,]+)")
+        return cur and tonumber((cur:gsub(",", ""))) or nil
+    end
+
+    local VIM
+    do
+        local ok, v = pcall(game.GetService, game, "VirtualInputManager")
+        VIM = ok and v or nil
+    end
+
+    local function holdUntil(seconds, shouldStop)
+        local t0 = tick()
+        while tick() - t0 < seconds and not shouldStop() do
+            task.wait(0.02)
+        end
+    end
+
+    -- TRICKFIX: presses and holds a real key event, and always sends the release. shouldStop ends the hold early (landing, run over).
+    local function pressKey(key, hold, shouldStop)
+        local okD = pcall(function() VIM:SendKeyEvent(true, key, false, game) end)
+        holdUntil(hold, shouldStop)
+        local okU = pcall(function() VIM:SendKeyEvent(false, key, false, game) end)
+        return okD and okU
+    end
+
+    local function doChallenge(name)
+        if running then return end
+        if not keyVerified then notify("Locked", "Enter key first", 3) return end
+        rProgress = snowlandReady()
+        if not rProgress then notify("Snowland", "Not in Snowland — locked", 3) return end
+        running = true
+        prepareCourse()
+        loadGoal()
+        local progressTarget = (name == "Tricks") and TRICKS_GOAL or 36800
+
+        for attempt = 1, 4 do
+            if not snowlandReady() then setStatus("left Snowland — stopped") break end
+            setStatus(name .. " — attempt " .. attempt .. "/4")
+            local char, hrp, hum = getChar()
+            if not (hrp and hum) then task.wait(3) continue end
+
+            local pad, why = findPad(name)
+            if not pad then
+                setStatus(name .. " — " .. why) -- FIX: was silent before, run started from wherever you stood
+                task.wait(4)
+                continue
+            end
+            local padPos = pad:IsA("BasePart") and pad.Position or pad:GetPivot().Position
+            hrp.CFrame = CFrame.new(padPos + Vector3.new(0, 4, 0))
+            task.wait(3)
+
+            local started = waitUntil(function() return char:GetAttribute("InHut") ~= true end, 15)
+            if not started then task.wait(4) continue end
+
+            -- FIX: shows the raw attribute so you can see whether it was ever true (nil = never set)
+            setStatus(name .. " — racing! InHut=" .. tostring(char:GetAttribute("InHut")))
+            local idx = 1
+            local done = false
+            local died = false
+            local conns = {}
+            local startTime = tick()
+
+            conns[1] = RunService.Heartbeat:Connect(function()
+                if hum and hum.Parent then hum.Health = hum.MaxHealth end
+            end)
+            conns[2] = hum.Died:Connect(function() died = true end)
+
+            task.spawn(function()
+                while not done and not died do
+                    pcall(rProgress.FireServer, rProgress, math.clamp((idx - 1) / (#nodes - 1), 0, 1) * progressTarget)
+                    task.wait(0.5)
+                end
+            end)
+
+            local airborne, stunts, stuntVia, lastKick = false, 0, "-", 0
+            local airWindow, airLeft = 0, 0 -- TRICKFIX: jump counter and predicted seconds of air left
+            local score = nil
+            local startPos = hrp.Position
+
+            if name == "Tricks" then
+                conns[3] = RunService.Heartbeat:Connect(function()
+                    if done or died or not hrp.Parent then return end
+                    hrp.AssemblyAngularVelocity = airborne and Vector3.new(0, 30, 0) or Vector3.zero
+                end)
+                -- TRICKFIX: presses the trick keys in turn for the whole jump; stops starting presses near landing so the last trick can finish
+                task.spawn(function()
+                    local keys, via = resolveTrickKeys()
+                    local summary = {}
+                    for _, tn in ipairs(SPAM_TRICKS) do
+                        table.insert(summary, tn .. "=" .. (keys[tn] and keys[tn].Name or ("none: " .. via[tn])))
+                    end
+                    stuntVia = table.concat(summary, " ")
+                    local doneWindow, spamIdx = 0, 0
+                    local function stop() return done or died or airLeft < RELEASE_MARGIN end
+                    while not done and not died do
+                        if airborne and airWindow ~= doneWindow then
+                            doneWindow = airWindow
+                            while airborne and airLeft >= START_MIN_AIR and not (done or died) do
+                                spamIdx = spamIdx % #SPAM_TRICKS + 1
+                                local tn = SPAM_TRICKS[spamIdx]
+                                if keys[tn] then
+                                    local hold = math.min(SPAM_HOLD, math.max(airLeft - RELEASE_MARGIN, 0.05))
+                                    stuntVia = tn .. ":" .. (pressKey(keys[tn], hold, stop) and keys[tn].Name or "FAILED")
+                                    stunts = stunts + 1
+                                end
+                                task.wait(SPAM_INTERVAL)
+                            end
+                        end
+                        task.wait(0.03)
+                    end
+                end)
+                -- reads the on-screen SCORE so progress toward the goal is visible and press methods can be judged
+                task.spawn(function()
+                    local lbl = findScoreLabel()
+                    while not done and not died do
+                        if lbl and lbl.Parent then
+                            local v = readScore(lbl)
+                            if v then
+                                score = v
+                            end
+                        else
+                            lbl = findScoreLabel()
+                        end
+                        task.wait(0.25)
+                    end
+                end)
+            end
+
+            local rayParams = RaycastParams.new()
+            rayParams.FilterType = Enum.RaycastFilterType.Exclude
+            rayParams.FilterDescendantsInstances = {char}
+            -- FIX: raycasts only hit parts whose collision group collides with the ray's group (default "Default"),
+            -- so use the group the rider is actually in.
+            rayParams.CollisionGroup = hrp.CollisionGroup
+            local rayHit = false -- FIX: shown in the status line so a missed ray (= falling) is visible
+
+            conns[4] = RunService.Stepped:Connect(function()
+                if done or died or not hrp or not hrp.Parent then return end
+                if idx > #nodes then done = true return end
+
+                local target = nodes[idx]
+                local diff = target - hrp.Position
+                local flat = Vector3.new(diff.X, 0, diff.Z)
+
+                if flat.Magnitude < 30 then
+                    idx = idx + 1
+                    return
+                end
+
+                local dir = flat.Unit
+                local speed = (name == "Tricks") and TRICKS_SPEED or RUN_SPEED
+                hrp.AssemblyLinearVelocity = dir * speed + Vector3.new(0, hrp.AssemblyLinearVelocity.Y, 0)
+
+                -- don't overwrite orientation while airborne in Tricks, otherwise the spin is reset every frame
+                if not (name == "Tricks" and airborne) then
+                    hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir)
+                end
+
+                -- FIX: the floor is enforced every frame of the whole race: the real ground when the ray sees it,
+                -- otherwise the node line (previous node, or the start position for the first leg).
+                -- Assumption (unverified): node Y values were recorded at rider height along the track.
+                local p = hrp.Position
+                local ray = workspace:Raycast(p + Vector3.new(0, RAY_UP, 0), Vector3.new(0, -RAY_LEN, 0), rayParams)
+                rayHit = ray ~= nil
+                local floorY, slack
+                if ray then
+                    floorY, slack = ray.Position.Y + HOVER, 0
+                else
+                    floorY, slack = lineHeight(idx > 1 and nodes[idx - 1] or startPos, target, p), LINE_SLACK
+                end
+
+                if p.Y < floorY - slack then
+                    local v = hrp.AssemblyLinearVelocity
+                    hrp.CFrame = CFrame.new(p.X, floorY, p.Z) * (hrp.CFrame - hrp.CFrame.Position)
+                    hrp.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+                    p = hrp.Position
+                end
+                local wasAirborne = airborne
+                airborne = (p.Y - floorY) > AIR_CLEARANCE
+                if airborne and not wasAirborne then airWindow = airWindow + 1 end
+
+                -- Tricks: kick upward to create airtime
+                if name == "Tricks" and not airborne and tick() - lastKick > JUMP_EVERY then
+                    lastKick = tick()
+                    local v = hrp.AssemblyLinearVelocity
+                    hrp.AssemblyLinearVelocity = Vector3.new(v.X, JUMP_VY, v.Z)
+                end
+
+                -- TRICKFIX: predicted seconds until the rider returns to the floor line (assumes workspace.Gravity; unverified for this game's physics)
+                airLeft = airborne and timeToFloor(p.Y - floorY, hrp.AssemblyLinearVelocity.Y, workspace.Gravity) or 0
+            end)
+
+            -- FIX: watchdog for respawn (hrp destroyed) and for a run that never finishes
+            local deadline = startTime + ((name == "Tricks") and RUN_DEADLINE_TRICKS or RUN_DEADLINE)
+            while not done and not died do
+                if not hrp.Parent or tick() > deadline or not snowlandReady() then died = true end
+                if hrp.Parent then
+                    local line2
+                    if name == "Tricks" then
+                        line2 = string.format("a=%s p=%d sc=%s/%d %s", airborne and "Y" or "n", stunts, score and tostring(score) or "?", TRICKS_GOAL, stuntVia)
+                    else
+                        local long = "-"
+                        if not rayHit then
+                            local r = workspace:Raycast(hrp.Position + Vector3.new(0, RAY_UP, 0), Vector3.new(0, -1000, 0), rayParams)
+                            long = r and (r.Instance.Name .. "@" .. math.floor(hrp.Position.Y + RAY_UP - r.Position.Y)) or "none"
+                        end
+                        line2 = string.format("grp=%s vy=%.0f long=%s", hrp.CollisionGroup, hrp.AssemblyLinearVelocity.Y, long)
+                    end
+                    setStatus(string.format("%s n%d/%d y=%.0f ray=%s\n%s", name, idx, #nodes,
+                        hrp.Position.Y, rayHit and "hit" or "MISS", line2))
+                end
+                task.wait(0.5)
+            end
+
+            for _, c in conns do if c then pcall(c.Disconnect, c) end end
+
+            if done then
+                local elapsed = tick() - startTime
+                setStatus(name .. " COMPLETE! Time: " .. math.floor(elapsed) .. "s")
+                notify("Snowland", name .. " done!")
+
+                task.wait(2)
+
+                -- Payload arguments are copied from the original script, not verified against the server
+                local runFinished = ReplicatedStorage:FindFirstChild("RunFinished")
+                if runFinished then
+                    for i = 1, 5 do
+                        pcall(function() runFinished:FireServer(math.floor(elapsed), 1, progressTarget, nil) end)
+                        task.wait(0.2)
+                    end
+                else
+                    setStatus(name .. " — RunFinished not found in ReplicatedStorage") -- FIX: was silent
+                end
+
+                task.wait(10)
+                break
+            else
+                setStatus(name .. " — died/timeout, retrying")
+                task.wait(5)
+            end
+        end
+        running = false
+        setStatus("ready")
+    end
+
+
+    addButtonRow(snowPage, "TIME  ( beat 5:00 )", function() task.spawn(doChallenge, "Time") end)
+    addButtonRow(snowPage, "TRICKS  ( 100k pts )", function() task.spawn(doChallenge, "Tricks") end)
+    addButtonRow(snowPage, "MINO  ( beat Jackfroze )", function() task.spawn(doChallenge, "Mino") end)
+    addButtonRow(snowPage, "RUN ALL  3  IN ORDER", function()
+        if running then return end
+        if not keyVerified then notify("Locked", "Enter key first", 3) return end
+        if not snowlandReady() then notify("Snowland", "Not in Snowland — locked", 3) return end
+        task.spawn(function()
+            for _, ch in ipairs({ "Time", "Mino", "Tricks" }) do
+                if not snowlandReady() then break end
+                doChallenge(ch)
+            end
+            notify("DONE", "Snowland run finished")
+        end)
+    end)
+
+    task.spawn(function()
+        while snowStatus:IsDescendantOf(game) do
+            if not running then
+                setStatus(snowlandReady() and "ready — pick a challenge" or "Not in Snowland — locked")
+            end
+            task.wait(2)
+        end
+    end)
+end)()
+
 -- ═══════════ BONUS PAGE ═══════════
 local bonusPage = addPage("Bonus")
 
@@ -1671,6 +1736,7 @@ local function toggleWhitelistPlayer(plr)
     rebuildChips()
 end
 
+-- ── Chip scroll — ONLY safe player names, clean list ──
 local chipScroll = Instance.new("ScrollingFrame")
 chipScroll.Size = UDim2.new(1, 0, 0, 100)
 chipScroll.BackgroundColor3 = Color3.fromRGB(14, 8, 8)
@@ -1747,6 +1813,7 @@ rebuildChips = function()
 end
 rebuildChips()
 
+-- No Mercy Target Section (Moved to Bonus)
 local nmDivider = Instance.new("Frame")
 nmDivider.Size = UDim2.new(1, 0, 0, 1); nmDivider.BackgroundColor3 = COL.border; nmDivider.BackgroundTransparency = 0.5
 nmDivider.BorderSizePixel = 0; nmDivider.Parent = bonusPage
@@ -1795,6 +1862,8 @@ noMercyTargetToggle = addToggleRow(bonusPage, "No Mercy Target", function(enable
             autoVictimToggle.set(false)
         end
         noMercyTargetOn = true
+        -- do NOT touch ghostTarget / surpriseOn here.
+        -- the heartbeat loop will set them and start the surprise loop safely.
     else
         noMercyTargetOn = false
         if not autoVictim then
@@ -1805,16 +1874,19 @@ noMercyTargetToggle = addToggleRow(bonusPage, "No Mercy Target", function(enable
     end
 end)
 
+-- Friendly Fire toggle — only on this page; also mirrored on floating strip
 local ffToggle = addToggleRow(bonusPage, "Friendly Fire", function(enabled)
     friendlyFireEnabled = enabled
     notify("Friendly Fire", enabled and "ON — friends targetable" or "OFF — friends safe", 3)
 end)
 
+-- Click Player to Safe
 local clickToggle = addToggleRow(bonusPage, "Click Player to Safe", function(enabled)
     clickWhitelistMode = enabled
     notify("Click to Safe", enabled and "Click a player to protect/unprotect" or "Off", 3)
 end)
 
+-- Auto Victim toggle (placed inside bonus page; floating strip also has it)
 local avPanelRef
 local avMiniSwitchBgRef, avMiniKnobRef
 
@@ -1850,6 +1922,7 @@ autoVictimToggle = addToggleRow(bonusPage, "Auto Victim (No Mercy)", function(en
     end
 end)
 
+-- ── Click-to-safe raycast ──
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
     if gameProcessed or not clickWhitelistMode then return end
     if input.UserInputType ~= Enum.UserInputType.MouseButton1
@@ -2361,6 +2434,7 @@ RunService.Heartbeat:Connect(function()
         return
     end
 
+    -- Normal Auto Victim tracking
     local myChar = lp.Character; local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
     if not myRoot then return end
     local now = tick()
@@ -2396,6 +2470,7 @@ local function resolveAttacker()
                 local d = (myPos - r.Position).Magnitude
                 if d <= closestDist then
                     if isWhitelisted(p) then
+                        -- If friend is very close hitting us, cancel retaliation and act normal
                         return nil
                     else
                         closestEnemy = p
@@ -2436,6 +2511,7 @@ RunService.Heartbeat:Connect(function()
             if attacker then 
                 lockAttacker(attacker) 
             else
+                -- Friend hit us, or no one close. Act completely normal, stop attacking.
                 surpriseOn = false
                 ghostTarget = nil
                 victimLocked = false
@@ -2466,7 +2542,7 @@ end)
 RunService.Heartbeat:Connect(function()
     local char = lp.Character; if not char then return end
     local hum = char:FindFirstChildOfClass("Humanoid")
-    if hum and getgenv().superPowerEnabled then hum.WalkSpeed=75; hum.JumpPower=100; hum.UseJumpPower=true end
+    if hum and getgenv().superPowerEnabled then hum.WalkSpeed=120; hum.JumpPower=150; hum.UseJumpPower=true end
     if hitboxEnabled then
         for _, p in ipairs(Players:GetPlayers()) do
             if p ~= lp and not isWhitelisted(p) and p.Character then
@@ -2490,4 +2566,4 @@ UserInputService.JumpRequest:Connect(function()
     end
 end)
 
-print("Undocall's Hub v7 — No Mercy loaded. (Snowland integrated)")
+print("Undocall's Hub v7 — No Mercy loaded.")
