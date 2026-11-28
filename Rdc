@@ -1,4 +1,4 @@
--- ═══════════ UNDOCALL'S HUB v7 — NO MERCY ═══════════
+-- ═══════════ UNDOCALL'S HUB V7 — NO MERCY ═══════════
 local StarterGui = game:GetService("StarterGui")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -1229,6 +1229,9 @@ end)
 -- Wrapped in its own function so it adds no chunk-level locals to the hub.
 ;(function()
     local snowPage = addPage("Snowland")
+    local ContextActionService = game:GetService("ContextActionService") -- AUTOFIX: was used below but never declared, so key lookup always failed
+
+    local autoStartOn = true -- AUTOSTART: runs Time, Mino, Tricks by itself once per entry into Snowland (toggle on the page)
 
     -- Gate: RiderProgress remote and workspace.Course both exist only in Snowland. Checked on every action and during runs.
     local function snowlandReady()
@@ -1416,7 +1419,7 @@ end)
                 end
             end
         end
-        return keys, via
+        return keys, via, names
     end
 
     -- The game's points UI has a frame "Total" with a rich-text label "Value" showing "score  /  goal".
@@ -1519,12 +1522,19 @@ end)
                 end)
                 -- TRICKFIX: presses the trick keys in turn for the whole jump; stops starting presses near landing so the last trick can finish
                 task.spawn(function()
-                    local keys, via = resolveTrickKeys()
+                    local keys, via, boundNames = resolveTrickKeys()
                     local summary = {}
                     for _, tn in ipairs(SPAM_TRICKS) do
                         table.insert(summary, tn .. "=" .. (keys[tn] and keys[tn].Name or ("none: " .. via[tn])))
                     end
                     stuntVia = table.concat(summary, " ")
+                    -- AUTOFIX: if a trick has no key, print every bound action name so KEY_OVERRIDE can be filled in from real data
+                    for _, tn in ipairs(SPAM_TRICKS) do
+                        if not keys[tn] then
+                            warn("[Snowland] no key for trick '" .. tn .. "'. Bound actions: " .. table.concat(boundNames, ", "))
+                            break
+                        end
+                    end
                     local doneWindow, spamIdx = 0, 0
                     local function stop() return done or died or airLeft < RELEASE_MARGIN end
                     while not done and not died do
@@ -1632,7 +1642,7 @@ end)
                 if hrp.Parent then
                     local line2
                     if name == "Tricks" then
-                        line2 = string.format("a=%s p=%d sc=%s/%d %s", airborne and "Y" or "n", stunts, score and tostring(score) or "?", TRICKS_GOAL, stuntVia)
+                        line2 = string.format("air=%s tricks=%d score=%s/%d %s", airborne and "Y" or "n", stunts, score and tostring(score) or "?", TRICKS_GOAL, stuntVia)
                     else
                         local long = "-"
                         if not rayHit then
@@ -1649,7 +1659,13 @@ end)
 
             for _, c in conns do if c then pcall(c.Disconnect, c) end end
 
-            if done then
+            -- AUTOFIX: Tricks only counts as complete when the on-screen score reached the goal. If the score label was never
+            -- readable (score == nil) the old behavior stays: the end of the course counts as complete.
+            local goalMissed = (name == "Tricks") and done and score ~= nil and score < TRICKS_GOAL
+            if goalMissed then
+                setStatus(string.format("Tricks — course ended at %.0f/%.0f, retrying", score, TRICKS_GOAL))
+                task.wait(5)
+            elseif done then
                 local elapsed = tick() - startTime
                 setStatus(name .. " COMPLETE! Time: " .. math.floor(elapsed) .. "s")
                 notify("Snowland", name .. " done!")
@@ -1682,23 +1698,44 @@ end)
     addButtonRow(snowPage, "TIME  ( beat 5:00 )", function() task.spawn(doChallenge, "Time") end)
     addButtonRow(snowPage, "TRICKS  ( 100k pts )", function() task.spawn(doChallenge, "Tricks") end)
     addButtonRow(snowPage, "MINO  ( beat Jackfroze )", function() task.spawn(doChallenge, "Mino") end)
-    addButtonRow(snowPage, "RUN ALL  3  IN ORDER", function()
+    -- AUTOSTART: one shared runner for the button and the automatic start
+    local function runAll()
         if running then return end
         if not keyVerified then notify("Locked", "Enter key first", 3) return end
         if not snowlandReady() then notify("Snowland", "Not in Snowland — locked", 3) return end
-        task.spawn(function()
-            for _, ch in ipairs({ "Time", "Mino", "Tricks" }) do
-                if not snowlandReady() then break end
-                doChallenge(ch)
+        -- the pads can appear a moment after the course does
+        waitUntil(function() return (findPad("Time")) ~= nil end, 30)
+        for _, ch in ipairs({ "Time", "Mino", "Tricks" }) do
+            if not snowlandReady() then break end
+            doChallenge(ch)
+        end
+        notify("DONE", "Snowland run finished")
+    end
+
+    addButtonRow(snowPage, "RUN ALL  3  IN ORDER", function() task.spawn(runAll) end)
+    addToggleRow(snowPage, "AUTO START 3 ROUNDS ON ENTER", function(on) autoStartOn = on end, true)
+
+    -- AUTOSTART: starts once per entry into Snowland, as soon as the key is verified and the course exists.
+    -- Leaving Snowland re-arms it for the next entry.
+    task.spawn(function()
+        local autoFired = false
+        while snowStatus:IsDescendantOf(game) do
+            if snowlandReady() then
+                if autoStartOn and not autoFired and not running and keyVerified then
+                    autoFired = true
+                    task.spawn(runAll)
+                end
+            else
+                autoFired = false
             end
-            notify("DONE", "Snowland run finished")
-        end)
+            task.wait(2)
+        end
     end)
 
     task.spawn(function()
         while snowStatus:IsDescendantOf(game) do
             if not running then
-                setStatus(snowlandReady() and "ready — pick a challenge" or "Not in Snowland — locked")
+                setStatus(snowlandReady() and (autoStartOn and "ready — auto start is on" or "ready — pick a challenge") or "Not in Snowland — locked")
             end
             task.wait(2)
         end
