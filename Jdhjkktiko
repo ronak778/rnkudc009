@@ -1,4 +1,4 @@
--- Services
+-- services
 local StarterGui = game:GetService("StarterGui")
 local Players    = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -54,7 +54,7 @@ uiLibrary:SetIcon("http://www.roblox.com/asset/?id=91738788645337")
 uiLibrary:SetTheme("HighContrast")
 
 -- Config
-local hitboxSize = 10
+local hitboxSize = 4 -- Realistic 90fps advantage
 local hitboxEnabled = false
 local hitboxIncreaseButton, hitboxDecreaseButton
 
@@ -80,16 +80,11 @@ local function applyHitbox(character)
         part.CanCollide = false
     end
 
+    -- Only expand torso/root, not head/limbs
     expandPart(character:FindFirstChild("HumanoidRootPart") or character:FindFirstChild("UpperTorso"))
-    if isR15 then expandPart(character:FindFirstChild("LowerTorso")) end
-
-    local head = character:FindFirstChild("Head")
-    if head then expandPart(head) ; head.Massless = true end
-
-    if isR15 then
-        for _, name in ipairs({"UpperTorso","LowerTorso","LeftUpperArm","RightUpperArm","LeftUpperLeg","RightUpperLeg"}) do
-            expandPart(character:FindFirstChild(name))
-        end
+    if isR15 then 
+        expandPart(character:FindFirstChild("UpperTorso"))
+        expandPart(character:FindFirstChild("LowerTorso")) 
     end
 end
 
@@ -107,11 +102,10 @@ local function resetHitbox(character)
         end
     end
     restorePart(character:FindFirstChild("HumanoidRootPart") or character:FindFirstChild("UpperTorso"))
-    local head = character:FindFirstChild("Head")
-    if head then restorePart(head) ; head.Massless = false end
+    
     local humanoid = character:FindFirstChildOfClass("Humanoid")
     if humanoid and humanoid.RigType == Enum.HumanoidRigType.R15 then
-        for _, name in ipairs({"LowerTorso","UpperTorso","LeftUpperArm","RightUpperArm","LeftUpperLeg","RightUpperLeg"}) do
+        for _, name in ipairs({"LowerTorso","UpperTorso"}) do
             restorePart(character:FindFirstChild(name))
         end
     end
@@ -145,7 +139,7 @@ local function toggleHitboxes(enabled)
             hitboxLoopActive = true
             task.spawn(function()
                 while hitboxEnabled do
-                    task.wait(0.5)
+                    task.wait(0.2) -- Update faster for smooth tracking
                     if hitboxEnabled then applyHitboxesToAllPlayers() end
                 end
                 hitboxLoopActive = false
@@ -182,137 +176,19 @@ Players.PlayerAdded:Connect(trackPlayer)
 
 -- UI Buttons
 hitboxIncreaseButton = uiLibrary:AddButton("(Hitbox +)", function()
-    hitboxSize = math.clamp(hitboxSize + 5, 1, 50)
+    hitboxSize = math.clamp(hitboxSize + 0.5, 1, 7) -- Max 7 to avoid insane hits
     if hitboxEnabled then applyHitboxesToAllPlayers() end
 end)
 hitboxDecreaseButton = uiLibrary:AddButton("(Hitbox -)", function()
-    hitboxSize = math.clamp(hitboxSize - 5, 1, 50)
+    hitboxSize = math.clamp(hitboxSize - 0.5, 1, 7)
     if hitboxEnabled then applyHitboxesToAllPlayers() end
 end)
 
 uiLibrary:AddToggle("Expand Hitbox", toggleHitboxes, false)
 
--- ═══════════ SMART ANTI-FLING v7 (NATURAL BUG SIMULATOR) ═══════════
-local af_fallCount    = 0
-local af_maxFalls     = math.random(2, 5) -- Falls naturally 2 to 5 times now
-local af_isImmune     = false
-local af_immuneStart  = 0
-local af_immuneDur    = 3.0 + math.random() * 3.0 -- Random duration: 3 to 6 seconds
-local af_lastFling    = 0
-local af_safePos      = nil
-local af_currentHum   = nil
-
-local function af_reset(hum, reason)
-    af_isImmune    = false
-    af_fallCount   = 0
-    af_maxFalls    = math.random(2, 5)
-    af_immuneDur   = 3.0 + math.random() * 3.0
-    af_safePos     = nil
-    if antiFlingDebug and reason then print("[AntiFling] reset — "..reason) end
-end
-
-RunService.Stepped:Connect(function()
-    if not antiFlingEnabled then
-        if af_isImmune or af_fallCount > 0 then
-            local char = localPlayer.Character
-            local hum  = char and char:FindFirstChildOfClass("Humanoid")
-            af_reset(hum, "toggle off")
-        end
-        af_currentHum = nil
-        return
-    end
-
-    local char = localPlayer.Character
-    local hrp  = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso"))
-    local hum  = char and char:FindFirstChildOfClass("Humanoid")
-    if not hrp or not hum or hum.Health <= 0 then return end
-
-    -- Respawn tracking
-    if hum ~= af_currentHum then
-        af_currentHum = hum
-        af_safePos    = hrp.Position
-        af_fallCount  = 0
-        af_maxFalls   = math.random(2, 5)
-        af_immuneDur  = 3.0 + math.random() * 3.0
-        af_isImmune   = false
-    end
-
-    local now   = tick()
-    local pos   = hrp.Position
-    local vel   = hrp.AssemblyLinearVelocity
-    local av    = hrp.AssemblyAngularVelocity
-    local state = hum:GetState()
-
-    -- ── Immunity Expiry (Erases the "bug" after a few seconds) ──
-    if af_isImmune and (now - af_immuneStart > af_immuneDur) then
-        af_reset(hum, "immunity expired naturally")
-        return
-    end
-
-    -- ── Detection: Are we getting flung/ragdolled? ──
-    local isRagdolled = (state == Enum.HumanoidStateType.Ragdoll 
-                      or state == Enum.HumanoidStateType.FallingDown 
-                      or state == Enum.HumanoidStateType.Physics 
-                      or hum.PlatformStand == true)
-    local isFlying = vel.Magnitude > 80
-
-    if not af_isImmune then
-        -- Normal mode: Let them fall naturally, but count the hits
-        if (isRagdolled or isFlying) and (now - af_lastFling > 1.5) then
-            af_lastFling = now
-            af_fallCount = af_fallCount + 1
-            
-            if antiFlingDebug then
-                print(string.format("[AntiFling] Natural Fall %d/%d", af_fallCount, af_maxFalls))
-            end
-
-            if af_fallCount >= af_maxFalls then
-                af_isImmune    = true
-                af_immuneStart = now
-                if antiFlingDebug then 
-                    print(string.format("[AntiFling] Bug Activated (Immune for %.1fs)", af_immuneDur)) 
-                end
-            end
-        end
-        return
-    end
-
-    -- ═══ IMMUNE MODE (Looks like the high-FPS bug) ═══
-    -- 1. Kill the tornado spin smoothly
-    if av.Magnitude > 2 then
-        hrp.AssemblyAngularVelocity = av * 0.5 -- Dampens spin, doesn't instantly zero it
-    end
-
-    -- 2. Stop the slide without teleporting backwards
-    local horizontalVel = Vector3.new(vel.X, 0, vel.Z)
-    if horizontalVel.Magnitude > 25 then
-        -- Apply friction, don't hard clamp
-        hrp.AssemblyLinearVelocity = Vector3.new(vel.X * 0.8, vel.Y, vel.Z * 0.8)
-    end
-
-    -- 3. The "Natural Get Up" logic
-    if isRagdolled then
-        if hum.FloorMaterial ~= Enum.Material.Air then
-            -- Grounded: Smoothly force them to stand up like a normal stun recovery
-            pcall(function()
-                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-                hum.PlatformStand = false
-            end)
-        else
-            -- In the air: Prevent the "floating ragdoll" glitch
-            -- Force them to fall normally by pushing down slightly
-            hrp.AssemblyLinearVelocity = Vector3.new(vel.X * 0.9, math.min(vel.Y, -15), vel.Z * 0.9)
-            if hum.PlatformStand then
-                hum.PlatformStand = false -- Let gravity take over naturally
-            end
-        end
-    end
-
-    -- 4. Keep track of where they should be (don't teleport)
-    if not isRagdolled and not isFlying then
-        af_safePos = pos
-    end
-end)
+-- ═══════════ SMART ANTI-FLING (STATE DESYNC) ═══════════
+local af_lastGlitchTime = 0
+local af_glitchCooldown = 1.5
 
 uiLibrary:AddToggle("Smart Anti-Fling (Cycle Mode)", function(enabled)
     antiFlingEnabled = enabled
@@ -321,10 +197,71 @@ uiLibrary:AddToggle("Smart Anti-Fling (Cycle Mode)", function(enabled)
     if not enabled then
         local char = localPlayer.Character
         local hum  = char and char:FindFirstChildOfClass("Humanoid")
-        af_reset(hum, "toggle off")
+        if hum then
+            pcall(function() 
+                hum.PlatformStand = false
+                hum.AutoRotate = true
+                hum:ChangeState(Enum.HumanoidStateType.Running) 
+            end)
+        end
     end
     playSound("rbxassetid://12221976")
 end, false)
+
+RunService.Stepped:Connect(function()
+    if not antiFlingEnabled then return end
+
+    local char = localPlayer.Character
+    local hrp  = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso"))
+    local hum  = char and char:FindFirstChildOfClass("Humanoid")
+    if not hrp or not hum or hum.Health <= 0 then return end
+
+    local now = tick()
+    if now - af_lastGlitchTime < af_glitchCooldown then return end
+
+    local state = hum:GetState()
+    local vel = hrp.AssemblyLinearVelocity
+    local av = hrp.AssemblyAngularVelocity
+
+    local isRagdolled = (state == Enum.HumanoidStateType.Ragdoll 
+                      or state == Enum.HumanoidStateType.FallingDown 
+                      or state == Enum.HumanoidStateType.Physics 
+                      or hum.PlatformStand == true)
+    
+    local isFlying = vel.Magnitude > 100
+
+    if isRagdolled or isFlying then
+        af_lastGlitchTime = now
+
+        -- 1. Break ragdoll naturally
+        hum.PlatformStand = false
+        hum.AutoRotate = true
+
+        -- 2. Kill spin smoothly
+        if av.Magnitude > 5 then
+            hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+        end
+
+        -- 3. Handle Air vs Ground
+        if hum.FloorMaterial == Enum.Material.Air then
+            hum:ChangeState(Enum.HumanoidStateType.Freefall)
+            if vel.Y > 5 then
+                hrp.AssemblyLinearVelocity = Vector3.new(vel.X * 0.9, vel.Y * 0.1, vel.Z * 0.9)
+            end
+        else
+            hum:ChangeState(Enum.HumanoidStateType.Running)
+        end
+
+        -- 4. Unfreeze Speed
+        task.spawn(function()
+            task.wait(0.1)
+            if char and char:FindFirstChildOfClass("Humanoid") then
+                char.Humanoid.WalkSpeed = 16
+                char.Humanoid.JumpPower = 50
+            end
+        end)
+    end
+end)
 
 uiLibrary:AddToggle("Anti-Fling Debug (Console)", function(enabled)
     antiFlingDebug = enabled
