@@ -192,143 +192,225 @@ end)
 
 uiLibrary:AddToggle("Expand Hitbox", toggleHitboxes, false)
 
--- ═══════════ SMART ANTI-FLING v7 (NATURAL BUG SIMULATOR) ═══════════
-local af_fallCount    = 0
-local af_maxFalls     = math.random(2, 5) -- Falls naturally 2 to 5 times now
-local af_isImmune     = false
-local af_immuneStart  = 0
-local af_immuneDur    = 3.0 + math.random() * 3.0 -- Random duration: 3 to 6 seconds
-local af_lastFling    = 0
-local af_safePos      = nil
-local af_currentHum   = nil
+-- ═══════════ SMART ANTI-FLING v11 (decided once per hit, smooth block, loops, delayed release) ═══════════
+local HST = Enum.HumanoidStateType
+local AF = {
+	FallsMin = 1, FallsMax = 2,   -- from user: fall normally 2-3 times, then protection
+	ProtectedMin = 1, ProtectedMax = 2, -- assumption: protection blocks this many hits, then you fall again
+	ReleaseMin = 2.5, ReleaseMax = 3,   -- uncalibrated: seconds protection stays on after the last blocked hit
+	Damp = 0.6,                   -- uncalibrated: knockback kept per frame on a blocked hit (lower = stops faster)
+	Deadband = 8,                 -- uncalibrated: knockback below this (studs/s) is left alone
+	SpinDamp = 0.5,               -- uncalibrated: spin kept per frame on a blocked hit
+	SpinDeadband = 3,             -- uncalibrated: spin below this (rad/s) is left alone
+	FixGap = 0.25,                -- uncalibrated: seconds between state fixes (stops per-frame fighting)
+	UpCap = 55,                   -- uncalibrated: max upward launch kept on a blocked hit
+	FlingSpeed = 80,              -- from your v7: launch speed that counts as a hit
+	CalmSpeed = 35,               -- uncalibrated: below this (and standing) = calm
+	CalmTime = 0.5,               -- uncalibrated: seconds calm = hit over
+	MaxHit = 3,                  -- uncalibrated: on the ground this long = hit over
+	SettleTime = 10,               -- uncalibrated: seconds after spawn before hits count
+	hum = nil, conns = {}, falls = 0, target = 2, blockedHits = 0, hits = 0,
+	protected = false, inHit = false, blocking = false,
+	hitStart = 0, calmSince = nil, armedAt = 0, lastFix = 0, protectedTarget = 1,
+	releaseAt = nil, releasedAt = -100,
+}
 
-local function af_reset(hum, reason)
-    af_isImmune    = false
-    af_fallCount   = 0
-    af_maxFalls    = math.random(2, 5)
-    af_immuneDur   = 3.0 + math.random() * 3.0
-    af_safePos     = nil
-    if antiFlingDebug and reason then print("[AntiFling] reset — "..reason) end
+local function afLog(msg)
+	if antiFlingDebug then print("[AntiFling] " .. msg) end
+end
+
+local function afIsDown(hum, state)
+	return state == HST.Ragdoll or state == HST.FallingDown or state == HST.Physics or hum.PlatformStand
+end
+
+local function afSetFallStates(hum, enabled)
+	pcall(function()
+		hum:SetStateEnabled(HST.FallingDown, enabled)
+		hum:SetStateEnabled(HST.Ragdoll, enabled)
+	end)
+end
+
+local function afNewCycle()
+	AF.falls = 0
+	AF.target = math.random(AF.FallsMin, AF.FallsMax)
+	AF.protectedTarget = math.random(AF.ProtectedMin, AF.ProtectedMax)
+	AF.blockedHits = 0
+	AF.protected = false
+	AF.releaseAt = nil
+	afLog(("new cycle: %d normal falls, then %d protected hit(s)"):format(AF.target, AF.protectedTarget))
+end
+
+local function afArm(hum)
+	if AF.protected then return end
+	AF.protected = true
+	afSetFallStates(hum, false)
+	afLog("protection armed")
+end
+
+local function afDisable()
+	for _, c in ipairs(AF.conns) do c:Disconnect() end
+	table.clear(AF.conns)
+	if AF.hum and AF.protected then afSetFallStates(AF.hum, true) end
+	AF.hum, AF.inHit, AF.blocking, AF.protected, AF.releaseAt = nil, false, false, false, nil
+end
+
+local function afStartHit(hum, why)
+	if AF.inHit or os.clock() < AF.armedAt or hum.Health <= 0 then return end
+	AF.inHit, AF.hitStart, AF.calmSince = true, os.clock(), nil
+	AF.hits += 1
+	if AF.falls >= AF.target then
+		afArm(hum)
+		AF.blocking = true
+		AF.releaseAt = nil
+		AF.blockedHits += 1
+		afLog(("hit %d via %s -> BLOCKED (decided now, stays blocked)"):format(AF.hits, why))
+	else
+		AF.falls += 1
+		AF.blocking = false
+		if os.clock() - AF.releasedAt < 3 then
+			afLog(("ragdoll came %.1fs after release, probably a leftover stun, raise ReleaseMin/ReleaseMax"):format(os.clock() - AF.releasedAt))
+		end
+		afLog(("hit %d via %s -> you fall %d/%d (untouched until you stand again)"):format(
+			AF.hits, why, AF.falls, AF.target))
+	end
+end
+
+local function afEndHit(hum, why)
+	if not AF.inHit then return end
+	AF.inHit, AF.calmSince = false, nil
+	afLog("hit over (" .. why .. ")")
+	if AF.blocking then
+		AF.blocking = false
+		if AF.blockedHits >= AF.protectedTarget then
+			local wait = AF.ReleaseMin + math.random() * (AF.ReleaseMax - AF.ReleaseMin)
+			AF.releaseAt = os.clock() + wait
+			afLog(("protection ends in %.1fs if you stay calm"):format(wait))
+		end
+	elseif AF.falls >= AF.target then
+		afArm(hum) -- armed while standing and calm, never mid-air
+	end
+end
+
+local function afRelease(hum)
+	afSetFallStates(hum, true)
+	afNewCycle()
+	AF.releasedAt = os.clock()
+	afLog("protection released, you can fall again")
+end
+
+local function afNewCharacter(hum)
+	afDisable()
+	AF.hum = hum
+	AF.hits = 0
+	AF.armedAt = os.clock() + AF.SettleTime
+	afNewCycle()
+	table.insert(AF.conns, hum.StateChanged:Connect(function(_, new)
+		if new == HST.Ragdoll or new == HST.FallingDown or new == HST.Physics then
+			afStartHit(hum, "state " .. new.Name)
+		end
+	end))
+	table.insert(AF.conns, hum:GetPropertyChangedSignal("PlatformStand"):Connect(function()
+		if hum.PlatformStand then afStartHit(hum, "PlatformStand") end
+	end))
 end
 
 RunService.Stepped:Connect(function()
-    if not antiFlingEnabled then
-        if af_isImmune or af_fallCount > 0 then
-            local char = localPlayer.Character
-            local hum  = char and char:FindFirstChildOfClass("Humanoid")
-            af_reset(hum, "toggle off")
-        end
-        af_currentHum = nil
-        return
-    end
+	if not antiFlingEnabled then
+		if AF.hum then afDisable() end
+		return
+	end
 
-    local char = localPlayer.Character
-    local hrp  = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso"))
-    local hum  = char and char:FindFirstChildOfClass("Humanoid")
-    if not hrp or not hum or hum.Health <= 0 then return end
+	local char = localPlayer.Character
+	local hrp = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso"))
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum or hum.Health <= 0 or hum.SeatPart then return end
 
-    -- Respawn tracking
-    if hum ~= af_currentHum then
-        af_currentHum = hum
-        af_safePos    = hrp.Position
-        af_fallCount  = 0
-        af_maxFalls   = math.random(2, 5)
-        af_immuneDur  = 3.0 + math.random() * 3.0
-        af_isImmune   = false
-    end
+	if hum ~= AF.hum then afNewCharacter(hum) end -- character reset = new loop
+	local now = os.clock()
+	if now < AF.armedAt then return end
 
-    local now   = tick()
-    local pos   = hrp.Position
-    local vel   = hrp.AssemblyLinearVelocity
-    local av    = hrp.AssemblyAngularVelocity
-    local state = hum:GetState()
+	local vel = hrp.AssemblyLinearVelocity
+	local flat = Vector3.new(vel.X, 0, vel.Z)
+	if flat.Magnitude ~= flat.Magnitude or vel.Y ~= vel.Y then
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		return
+	end
+	local launch = Vector3.new(vel.X, math.max(vel.Y, 0), vel.Z).Magnitude
+	local down = afIsDown(hum, hum:GetState())
 
-    -- ── Immunity Expiry (Erases the "bug" after a few seconds) ──
-    if af_isImmune and (now - af_immuneStart > af_immuneDur) then
-        af_reset(hum, "immunity expired naturally")
-        return
-    end
+	if AF.releaseAt and not AF.inHit and now >= AF.releaseAt then
+		local standing = hum.FloorMaterial ~= Enum.Material.Air and not down
+			and flat.Magnitude < math.max(AF.CalmSpeed, hum.WalkSpeed * 1.5)
+		if standing then afRelease(hum) else AF.releaseAt = now + 0.5 end
+	end
 
-    -- ── Detection: Are we getting flung/ragdolled? ──
-    local isRagdolled = (state == Enum.HumanoidStateType.Ragdoll 
-                      or state == Enum.HumanoidStateType.FallingDown 
-                      or state == Enum.HumanoidStateType.Physics 
-                      or hum.PlatformStand == true)
-    local isFlying = vel.Magnitude > 80
+	if not AF.inHit and (down or launch > AF.FlingSpeed) then
+		afStartHit(hum, down and "ragdoll" or ("launch %.0f"):format(launch))
+	end
+	if not AF.inHit then return end
 
-    if not af_isImmune then
-        -- Normal mode: Let them fall naturally, but count the hits
-        if (isRagdolled or isFlying) and (now - af_lastFling > 1.5) then
-            af_lastFling = now
-            af_fallCount = af_fallCount + 1
-            
-            if antiFlingDebug then
-                print(string.format("[AntiFling] Natural Fall %d/%d", af_fallCount, af_maxFalls))
-            end
+	local grounded = hum.FloorMaterial ~= Enum.Material.Air
 
-            if af_fallCount >= af_maxFalls then
-                af_isImmune    = true
-                af_immuneStart = now
-                if antiFlingDebug then 
-                    print(string.format("[AntiFling] Bug Activated (Immune for %.1fs)", af_immuneDur)) 
-                end
-            end
-        end
-        return
-    end
+	-- blocked hit: remove only the knockback, gently, and never fight the engine every frame
+	if AF.blocking then
+		local own = hum.MoveDirection * hum.WalkSpeed
+		local ownFlat = Vector3.new(own.X, 0, own.Z)
+		local extra = flat - ownFlat
+		local newVel, changed = vel, false
+		if extra.Magnitude > AF.Deadband then
+			local newFlat = ownFlat + extra * AF.Damp
+			newVel = Vector3.new(newFlat.X, newVel.Y, newFlat.Z)
+			changed = true
+		end
+		if vel.Y > AF.UpCap then
+			newVel = Vector3.new(newVel.X, AF.UpCap, newVel.Z)
+			changed = true
+		end
+		if changed then hrp.AssemblyLinearVelocity = newVel end
 
-    -- ═══ IMMUNE MODE (Looks like the high-FPS bug) ═══
-    -- 1. Kill the tornado spin smoothly
-    if av.Magnitude > 2 then
-        hrp.AssemblyAngularVelocity = av * 0.5 -- Dampens spin, doesn't instantly zero it
-    end
+		local av = hrp.AssemblyAngularVelocity
+		if av.Magnitude > AF.SpinDeadband then hrp.AssemblyAngularVelocity = av * AF.SpinDamp end
 
-    -- 2. Stop the slide without teleporting backwards
-    local horizontalVel = Vector3.new(vel.X, 0, vel.Z)
-    if horizontalVel.Magnitude > 25 then
-        -- Apply friction, don't hard clamp
-        hrp.AssemblyLinearVelocity = Vector3.new(vel.X * 0.8, vel.Y, vel.Z * 0.8)
-    end
+		if down and now - AF.lastFix > AF.FixGap then
+			AF.lastFix = now
+			pcall(function()
+				if hum.PlatformStand then hum.PlatformStand = false end
+				hum:ChangeState(grounded and HST.GettingUp or HST.Freefall)
+			end)
+		end
 
-    -- 3. The "Natural Get Up" logic
-    if isRagdolled then
-        if hum.FloorMaterial ~= Enum.Material.Air then
-            -- Grounded: Smoothly force them to stand up like a normal stun recovery
-            pcall(function()
-                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-                hum.PlatformStand = false
-            end)
-        else
-            -- In the air: Prevent the "floating ragdoll" glitch
-            -- Force them to fall normally by pushing down slightly
-            hrp.AssemblyLinearVelocity = Vector3.new(vel.X * 0.9, math.min(vel.Y, -15), vel.Z * 0.9)
-            if hum.PlatformStand then
-                hum.PlatformStand = false -- Let gravity take over naturally
-            end
-        end
-    end
+		local cf = hrp.CFrame
+		if cf.UpVector.Y < 0.7 then
+			local look = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+			if look.Magnitude > 0.01 then
+				hrp.CFrame = cf:Lerp(CFrame.lookAt(cf.Position, cf.Position + look), 0.3)
+			end
+		end
+	end
 
-    -- 4. Keep track of where they should be (don't teleport)
-    if not isRagdolled and not isFlying then
-        af_safePos = pos
-    end
+	-- a hit only ends when you are standing and calm, never mid-air
+	local calm = grounded and not down and flat.Magnitude < math.max(AF.CalmSpeed, hum.WalkSpeed * 1.5)
+	if calm then
+		AF.calmSince = AF.calmSince or now
+		if now - AF.calmSince >= AF.CalmTime then afEndHit(hum, "calm") end
+	else
+		AF.calmSince = nil
+	end
+	if AF.inHit and grounded and now - AF.hitStart > AF.MaxHit then afEndHit(hum, "timeout on ground") end
 end)
 
 uiLibrary:AddToggle("Smart Anti-Fling (Cycle Mode)", function(enabled)
-    antiFlingEnabled = enabled
-    getgenv().smartAntiFlingEnabled = enabled
-    print("[AntiFling] "..(enabled and "ENABLED" or "DISABLED"))
-    if not enabled then
-        local char = localPlayer.Character
-        local hum  = char and char:FindFirstChildOfClass("Humanoid")
-        af_reset(hum, "toggle off")
-    end
-    playSound("rbxassetid://12221976")
+	antiFlingEnabled = enabled
+	getgenv().smartAntiFlingEnabled = enabled
+	print("[AntiFling] " .. (enabled and "ENABLED" or "DISABLED"))
+	if not enabled then afDisable() end
+	playSound("rbxassetid://12221976")
 end, false)
 
 uiLibrary:AddToggle("Anti-Fling Debug (Console)", function(enabled)
-    antiFlingDebug = enabled
-    print("[AntiFling] debug "..(enabled and "ON" or "OFF"))
+	antiFlingDebug = enabled
+	print("[AntiFling] debug " .. (enabled and "ON" or "OFF"))
 end, false)
 
 -- Toggle button (UI Hide/Show)
