@@ -1,4 +1,4 @@
--- ═══════════ UNDOCALL'S HUB v7 — No MERCY ═══════════
+-- ═══════════ UNDOCALL'S HUB v7 — NO MERCY ═══════════
 local StarterGui = game:GetService("StarterGui")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -2208,4 +2208,288 @@ UserInputService.InputChanged:Connect(function(inp)
     end
 end)
 UserInputService.InputEnded:Connect(function(inp)
-    if inp.User
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        AVDRAG.active = false
+    end
+end)
+
+-- ═══════════ MAIN DRAGGABLE ═══════════
+local DRAG = { active=false, start=nil, pos=nil }
+header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        DRAG.active=true; DRAG.start=input.Position; DRAG.pos=canvas.Position
+        input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then DRAG.active=false end end)
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if DRAG.active and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+        local delta = input.Position - DRAG.start
+        canvas.Position = UDim2.new(DRAG.pos.X.Scale, DRAG.pos.X.Offset + delta.X, DRAG.pos.Y.Scale, DRAG.pos.Y.Offset + delta.Y)
+    end
+end)
+
+-- ═══════════ GLOBAL KILL AURA LOOP ═══════════
+local nextAuraFire = tick() + 0.1
+
+RunService.Heartbeat:Connect(function()
+    if not killAuraOn or not keyVerified then return end
+    local now = tick()
+    if now < nextAuraFire then return end
+    
+    local myChar = lp.Character
+    if not myChar then return end
+    
+    local hitAny = false
+    for _, p in ipairs(Players:GetPlayers()) do
+        -- Global: distance is ignored
+        if p ~= lp and not isWhitelisted(p) and p.Character then
+            local root = p.Character:FindFirstChild("HumanoidRootPart")
+            local eHum = p.Character:FindFirstChildOfClass("Humanoid")
+            if root and eHum and eHum.Health > 0 then
+                local cf = root.CFrame
+                
+                -- Use BadgeRE (bypasses FlingRE cooldown)
+                if BadgeRE then pcall(function() BadgeRE:FireServer({ HitChars={p.Character}, HITBOX_CFRAME=cf }) end) end
+                if HitFXRE then pcall(function() HitFXRE:FireServer(root.Position) end) end
+                if FlingRE then pcall(function() FlingRE:FireServer(p) end) end
+                hitAny = true
+            end
+        end
+    end
+    
+    nextAuraFire = now + (hitAny and (0.08 + math.random() * 0.07) or 0.2)
+end)
+
+-- ═══════════ SURPRISE LOOP ═══════════
+local function engage(myRoot, tRoot)
+    if not (myRoot and tRoot) then return end
+    local behind = tRoot.CFrame.LookVector * -3.5
+    local standPos = tRoot.Position + behind + Vector3.new(0, 3, 0)
+    myRoot.CFrame = CFrame.lookAt(standPos, tRoot.Position)
+end
+
+local function fireSurpriseHit(cfg, tChar, tRoot)
+    if not (tChar and tRoot) then return end
+    local pos, cf = tRoot.Position, tRoot.CFrame
+    if BadgeRE then pcall(function() BadgeRE:FireServer({ HitChars={tChar}, HITBOX_CFRAME=cf }) end) end
+    if FXRE and cfg and cfg.fxAction then pcall(function() FXRE:FireServer({ EndPoint=pos, action=cfg.fxAction, Origin=pos }) end) end
+    if HitFXRE then pcall(function() HitFXRE:FireServer(pos) end) end
+end
+
+local function maintainGodMode(force)
+    if not SpawnerRE then return end
+    local elapsed = tick() - spawnerState.lastFire
+    if force or elapsed >= spawnerState.nextWait then
+        pcall(function() SpawnerRE:FireServer() end)
+        spawnerState.lastFire = tick()
+        spawnerState.nextWait = avRnd(AV.SPAWNER_MIN, AV.SPAWNER_MAX)
+    end
+end
+
+local surpriseToken = 0
+
+local function runSurpriseIteration(token, myRoot, myHum)
+    local tChar = ghostTarget and ghostTarget.Character
+    local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+    local tHum  = tChar and tChar:FindFirstChildOfClass("Humanoid")
+    if not (tRoot and tHum and tHum.Health > 0) then
+        if isWhitelisted(ghostTarget) then ghostTarget=nil; victimLocked=false end
+        avJitter(AV.DEAD_POLL_MIN, AV.DEAD_POLL_MAX); return
+    end
+    engage(myRoot, tRoot); avJitter(AV.REPOSITION_MIN, AV.REPOSITION_MAX)
+    local hits = math.random(AV.HITS_MIN, AV.HITS_MAX)
+    for i = 1, hits do
+        if not (surpriseOn and token == surpriseToken) then break end
+        if isWhitelisted(ghostTarget) then ghostTarget=nil; victimLocked=false; break end
+        tChar = ghostTarget and ghostTarget.Character
+        tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+        if not (tRoot and tChar) then break end
+        
+        -- Removed distance limit, always hits
+        engage(myRoot, tRoot); avJitter(AV.REPOSITION_MIN, AV.REPOSITION_MAX)
+        tChar = ghostTarget and ghostTarget.Character
+        tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+        if not tRoot then break end
+        
+        myRoot.CFrame = CFrame.lookAt(myRoot.Position, tRoot.Position)
+        fireSurpriseHit(nil, tChar, tRoot)
+        if FlingRE then pcall(function() FlingRE:FireServer(ghostTarget) end) end
+        if i < hits then avJitter(AV.HIT_GAP_MIN, AV.HIT_GAP_MAX) end
+    end
+    maintainGodMode(false); avJitter(AV.CYCLE_YIELD_MIN, AV.CYCLE_YIELD_MAX)
+end
+
+local function startSurpriseLoop()
+    surpriseToken += 1
+    local token = surpriseToken
+    spawnerState.lastFire = 0; spawnerState.nextWait = 0
+    task.spawn(function()
+        while surpriseOn and token == surpriseToken do
+            if not FlingRE then findRemotes() end
+            local myChar = lp.Character; local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+            local myHum  = myChar and myChar:FindFirstChildOfClass("Humanoid")
+            if not (myRoot and myHum) then avJitter(AV.DEAD_POLL_MIN, AV.DEAD_POLL_MAX); continue end
+            runSurpriseIteration(token, myRoot, myHum)
+        end
+    end)
+end
+
+-- ═══════════ NO MERCY & AUTO-VICTIM LOOP ═══════════
+RunService.Heartbeat:Connect(function()
+    if noMercyTargetOn and keyVerified then
+        if noMercyTargetPlayer and noMercyTargetPlayer.Character then
+            local tChar = noMercyTargetPlayer.Character
+            local tHum = tChar:FindFirstChildOfClass("Humanoid")
+            if tHum and tHum.Health > 0 and not isWhitelisted(noMercyTargetPlayer) then
+                if ghostTarget ~= noMercyTargetPlayer then
+                    ghostTarget = noMercyTargetPlayer
+                    victimLocked = true
+                    updateAvPanelVictim(noMercyTargetPlayer.Name)
+                end
+                if not surpriseOn then
+                    surpriseOn = true
+                    startSurpriseLoop()
+                end
+            else
+                ghostTarget = nil
+                surpriseOn = false
+                victimLocked = false
+            end
+        else
+            ghostTarget = nil
+            surpriseOn = false
+            victimLocked = false
+        end
+        return
+    end
+
+    local myChar = lp.Character; local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return end
+    local now = tick()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= lp and p.Character and not isWhitelisted(p) then
+            local r = p.Character:FindFirstChild("HumanoidRootPart")
+            local h = p.Character:FindFirstChildOfClass("Humanoid")
+            if r and h and h.Health > 0 then
+                -- GLOBAL tracking: records EVERYONE, no distance check
+                proximityHistory[p] = now
+            end
+        end
+    end
+    for p, t in pairs(proximityHistory) do
+        if now - t > AV.RECENT_NEAR_WINDOW * 2 then proximityHistory[p] = nil end
+    end
+end)
+
+local function resolveAttacker()
+    local myChar = lp.Character; local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return nil end
+    local myPos = myRoot.Position
+
+    local closestEnemy = nil
+    local closestDist = math.huge -- GLOBAL targeting
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= lp and p.Character then
+            local r = p.Character:FindFirstChild("HumanoidRootPart")
+            local h = p.Character:FindFirstChildOfClass("Humanoid")
+            if r and h and h.Health > 0 then
+                local d = (myPos - r.Position).Magnitude
+                if d <= closestDist then
+                    if isWhitelisted(p) then
+                        -- If friend is hitting us, cancel retaliation
+                        return nil
+                    else
+                        closestEnemy = p
+                        closestDist = d
+                    end
+                end
+            end
+        end
+    end
+    return closestEnemy
+end
+
+local function lockAttacker(attacker)
+    ghostTarget = attacker; victimLocked = true; ATK.last = attacker; ATK.time = tick()
+    updateAvPanelVictim(attacker.Name)
+    if not surpriseOn then surpriseOn = true; startSurpriseLoop() end
+end
+
+RunService.Heartbeat:Connect(function()
+    if not autoVictim or not keyVerified or noMercyTargetOn then
+        if lp.Character then local h = lp.Character:FindFirstChildOfClass("Humanoid")
+            if h then lastHealth = h.Health end end; return
+    end
+    
+    local myChar = lp.Character; local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+    if not myHum then return end
+    local cur = myHum.Health; local drop = lastHealth - cur
+    if drop >= AV.MIN_DAMAGE then
+        local hpPct = cur / math.max(myHum.MaxHealth, 1)
+        local lockedValid = false
+        if victimLocked and ghostTarget and ghostTarget.Character and not isWhitelisted(ghostTarget) then
+            local r = ghostTarget.Character:FindFirstChild("HumanoidRootPart")
+            local h = ghostTarget.Character:FindFirstChildOfClass("Humanoid")
+            if r and h and h.Health > 0 then lockedValid=true; ATK.last=ghostTarget; ATK.time=tick() end
+        end
+        if not lockedValid then
+            local attacker = resolveAttacker()
+            if attacker then 
+                lockAttacker(attacker) 
+            else
+                surpriseOn = false
+                ghostTarget = nil
+                victimLocked = false
+                updateAvPanelVictim(nil)
+            end
+        end
+    end
+    lastHealth = cur
+end)
+
+lp.CharacterAdded:Connect(function(char)
+    local hum = char:WaitForChild("Humanoid")
+    lastHealth = hum.MaxHealth; proximityHistory = {}
+end)
+
+-- ═══════════ TARGET LOCK LOOP ═══════════
+RunService.Heartbeat:Connect(function()
+    if not targetLockOn or INV.enabled then return end
+    if not target then local found = Players:FindFirstChild(targetName); if found then target=found end end
+    if target and target.Character then
+        local tChar = target.Character; local tRoot = tChar:FindFirstChild("HumanoidRootPart")
+        local myChar = lp.Character; local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        if tRoot and myRoot then myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 2, 3) end
+    end
+end)
+
+-- ═══════════ SUPER POWER + HITBOX LOOP ═══════════
+RunService.Heartbeat:Connect(function()
+    local char = lp.Character; if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum and getgenv().superPowerEnabled then hum.WalkSpeed=75; hum.JumpPower=100; hum.UseJumpPower=true end
+    if hitboxEnabled then
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= lp and not isWhitelisted(p) and p.Character then
+                local hrp = p.Character:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    if not hrp:FindFirstChild("OriginalSize") then
+                        local o = Instance.new("Vector3Value"); o.Name="OriginalSize"; o.Value=hrp.Size; o.Parent=hrp
+                    end
+                    hrp.Size = Vector3.new(hitboxSize,hitboxSize,hitboxSize); hrp.Transparency=hitboxTransparency; hrp.CanCollide=false
+                end
+            end
+        end
+    end
+end)
+
+-- ═══════════ INFINITE JUMP ═══════════
+UserInputService.JumpRequest:Connect(function()
+    if getgenv().superPowerEnabled or getgenv().infiniteJumpEnabled then
+        local char = lp.Character; local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end
+end)
+
+print("Undocall's Hub v7 — No Mercy loaded. (Global & Snowland Active)")
