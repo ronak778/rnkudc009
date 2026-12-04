@@ -111,6 +111,9 @@ local CONFIG = {
 	DarkPoseDeg = 35, DarkStandStuds = 0.7, -- [tune] change since just before the LightsOut phase ([doc] attribute LightsOut on the player)
 	MotionFloor = 0.5, -- [tune] degrees per second of joint motion that counts as "moving" (frozen / mannequin events)
 	CloneColorTol = 0.06, -- [tune] summed |dR|+|dG|+|dB| (0..1 scale) against the clones' median
+	-- v5: colour / material / attribute changes, pale skin ---------------------------------
+	BaseColorTol = 0.05, -- [tune] summed |dR|+|dG|+|dB| (0..1 scale) change of a part vs its own baseline
+	PaleLumHard = 0.25, PaleLumSoft = 0.15, -- [tune] head / torso brighter than the wagon's median (luminance, 0..1)
 	-- scanning / esp / shooting --------------------------------------------------
 	ScanInterval = 0.25, -- [tune]
 	MaxSubjectDistance = 150, -- [tune] studs from camera; guards against other runs far away
@@ -154,6 +157,7 @@ local anomalyById = {} -- [Id] = { Id, Name, Category, Clue, Tip }   (Replicated
 local idHits = {} -- last Id probe sweep, for the dump: { { inst, id, how } }
 local crowdInfo = {} -- [Model] = crowd deviations from the last scan, for the dump
 local baselines = setmetatable({}, { __mode = "k" }) -- [Model] = slim rig snapshot taken BaselineSec after first sight; cleared when InRun changes
+local lastRows = {} -- compact list of the top flagged subjects from the last Watching scan (printed with the ending report)
 local eventName, parasite -- Remotes.EventFX name / Remotes.Parasite host (both read from the decompiled client scripts)
 local eventModels = {} -- [Model] = "Chaser" | "Crawler"
 local preDark, darkFrozen = {}, false -- rig pose from just before the LightsOut phase
@@ -626,7 +630,7 @@ local function rigSnapshot(model)
 	end
 	local th = torso.Size.Y
 	local s = { sizes = {}, transp = {}, joints = {}, angles = {}, motors = {}, props = {}, keys = {}, colors = {},
-		mesh = {}, tf = {}, glow = 0, armParts = 0 }
+		mesh = {}, tf = {}, mats = {}, attrs = {}, glow = 0, armParts = 0 }
 	for _, d in ipairs(model:GetDescendants()) do
 		if CONFIG.AddedClasses[d.ClassName] and not CONFIG.IgnoredNames[d.Name] then
 			s.keys[d.ClassName .. ":" .. d.Name] = true
@@ -649,6 +653,7 @@ local function rigSnapshot(model)
 				s.sizes[nm] = d.Size / th
 				s.transp[nm] = d.Transparency
 				s.colors[nm] = Vector3.new(d.Color.R, d.Color.G, d.Color.B)
+				s.mats[nm] = d.Material.Name
 				local mesh = d:FindFirstChildOfClass("SpecialMesh")
 				if mesh then
 					s.mesh[nm] = mesh.Scale
@@ -677,6 +682,7 @@ local function rigSnapshot(model)
 		local decal = head:FindFirstChildWhichIsA("Decal")
 		s.face = decal and decal.Texture or nil
 	end
+	s.attrs = model:GetAttributes()
 	local hrp = model:FindFirstChild("HumanoidRootPart")
 	s.rootY = (hrp and hrp:IsA("BasePart")) and hrp.Position.Y or nil
 	local hum = models[model]
@@ -701,6 +707,12 @@ local function crowdStats(snaps)
 			put("sy:" .. nm, sz.Y)
 			put("sz:" .. nm, sz.Z)
 			put("tr:" .. nm, s.transp[nm])
+			local col = s.colors[nm]
+			if col then
+				put("cr:" .. nm, col.X)
+				put("cg:" .. nm, col.Y)
+				put("cb:" .. nm, col.Z)
+			end
 			local msc = s.mesh[nm]
 			if msc then
 				put("mx:" .. nm, msc.X)
@@ -790,6 +802,18 @@ local function crowdFindings(s, stats)
 			end
 		end
 	end
+	for _, nm in ipairs({ "Head", "UpperTorso", "Torso" }) do
+		local c = s.colors[nm]
+		local mr, mg, mb = med["cr:" .. nm], med["cg:" .. nm], med["cb:" .. nm]
+		if c and mr and mg and mb then
+			local d = (0.299 * c.X + 0.587 * c.Y + 0.114 * c.Z) - (0.299 * mr + 0.587 * mg + 0.114 * mb)
+			if d > CONFIG.PaleLumHard then
+				flag("Crowd:Pale." .. nm, 2, nm)
+			elseif d > CONFIG.PaleLumSoft then
+				flag("Crowd:Pale." .. nm, 1, nm)
+			end
+		end
+	end
 	if med.arms and s.armParts - med.arms >= 1 then
 		flag("ExtraArm", 2, nil)
 	end
@@ -824,6 +848,22 @@ local function baselineFindings(base, s, common)
 		local b = base.mesh and base.mesh[nm]
 		if b and (sc - b).Magnitude > math.max(CONFIG.MeshAbsTol, CONFIG.MeshRelTol * b.Magnitude) then
 			flag("Changed:Mesh." .. nm, nm)
+		end
+	end
+	for nm, c in pairs(s.colors) do
+		local b = base.colors and base.colors[nm]
+		if b and not common["color:" .. nm]
+			and (math.abs(c.X - b.X) + math.abs(c.Y - b.Y) + math.abs(c.Z - b.Z)) > CONFIG.BaseColorTol then
+			flag("Changed:Color." .. nm, nm)
+		end
+		local bm = base.mats and base.mats[nm]
+		if bm and s.mats[nm] and bm ~= s.mats[nm] then
+			flag("Changed:Material." .. nm, nm)
+		end
+	end
+	for k, v in pairs(s.attrs) do
+		if base.attrs and base.attrs[k] ~= v and not common["attr:" .. k] then
+			flag("Changed:Attr." .. k, "Head")
 		end
 	end
 	if base.face and s.face and base.face ~= s.face then
@@ -1276,10 +1316,23 @@ local function rebuild(now)
 				end
 				if not baselines[model] and (now - trk.firstSeen) > CONFIG.BaselineSec then
 					baselines[model] = { sizes = snap.sizes, transp = snap.transp, joints = snap.joints, keys = snap.keys, face = snap.face,
-						mesh = snap.mesh }
+						mesh = snap.mesh, colors = snap.colors, mats = snap.mats, attrs = snap.attrs }
 				end
 				local base = baselines[model]
 				if base then
+					for k, v in pairs(snap.attrs) do
+						if base.attrs and base.attrs[k] ~= v then
+							local ak = "attr:" .. k
+							addedCount[ak] = (addedCount[ak] or 0) + 1
+						end
+					end
+					for nm, c in pairs(snap.colors) do
+						local b = base.colors and base.colors[nm]
+						if b and (math.abs(c.X - b.X) + math.abs(c.Y - b.Y) + math.abs(c.Z - b.Z)) > CONFIG.BaseColorTol then
+							local ck = "color:" .. nm
+							addedCount[ck] = (addedCount[ck] or 0) + 1
+						end
+					end
 					for key in pairs(snap.keys) do
 						if not base.keys[key] then
 							addedCount[key] = (addedCount[key] or 0) + 1
@@ -1460,6 +1513,24 @@ local function rebuild(now)
 		e.since = old and old.since or now
 	end
 
+	if LocalPlayer:GetAttribute("Phase") == "Watching" then
+		local rows = {}
+		for subject, e in pairs(snap) do
+			local rs = {}
+			for r in pairs(e.reasons) do
+				rs[#rs + 1] = r
+			end
+			table.sort(rs)
+			rows[#rows + 1] = { name = subject.Name, score = e.score, text = table.concat(rs, ", ") }
+		end
+		table.sort(rows, function(a, b)
+			return a.score > b.score
+		end)
+		for i = #rows, 9, -1 do
+			rows[i] = nil
+		end
+		lastRows = rows
+	end
 	current = snap
 end
 
@@ -2144,6 +2215,15 @@ task.spawn(function()
 		local info = data.Missed and anomalyById[data.Missed]
 		log("ENDING", tostring(data.Type), "correct=" .. tostring(data.Correct), "wrong=" .. tostring(data.Wrong),
 			"missed=" .. tostring(data.Missed or "none"), info and info.Name or "", info and info.Category or "")
+			if data.Missed or (tonumber(data.Wrong) or 0) > 0 then
+				log("---- MISS REPORT (paste this block) ----")
+				log("clue:", info and info.Clue or "?", "| tip:", info and info.Tip or "?")
+				for _, r in ipairs(lastRows) do
+					log("  last flagged:", r.name, "score " .. r.score, r.text)
+				end
+				pcall(dump)
+				log("---- end of miss report ----")
+			end
 	end)
 end)
 track(LocalPlayer:GetAttributeChangedSignal("Phase"):Connect(resetRunState))
