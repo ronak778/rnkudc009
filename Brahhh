@@ -1,6 +1,7 @@
 --[[
   UNDOCALLS HUB v2 - FIND THE ANOMALY
   Massive UI, Live Console, Exact Anomaly ESP, Auto-Shoot.
+  FIXED: UI NOW PROPERLY ATTACHES TO THE SCREEN.
 ]]
 
 local Players = game:GetService("Players")
@@ -8,6 +9,7 @@ local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 
 local ENV = (getgenv and getgenv()) or _G
@@ -264,6 +266,13 @@ end
 -- ═══════════════════════════════════════════════════
 local function buildUi()
     gui = Instance.new("ScreenGui"); gui.Name = "UndocallsHub"; gui.ResetOnSpawn = false; gui.DisplayOrder = 999
+    
+    -- FIXED: Actually parent the UI to the screen!
+    local success, err = pcall(function()
+        if gethui then gui.Parent = gethui() else gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+    end)
+    if not success then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+
     local main = Instance.new("Frame"); main.Size = UDim2.fromOffset(450, 320); main.Position = UDim2.new(0.5, -225, 0.5, -160); main.BackgroundColor3 = Color3.fromRGB(20, 20, 25); main.Parent = gui
     Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
     
@@ -286,6 +295,7 @@ local function buildUi()
     -- Sidebar Buttons
     local function btn(txt, y, cb)
         local b = Instance.new("TextButton"); b.Size = UDim2.new(1, -10, 0, 35); b.Position = UDim2.fromOffset(5, y); b.BackgroundColor3 = Color3.fromRGB(50, 50, 60); b.Text = txt; b.TextColor3 = Color3.new(1,1,1); b.Font = Enum.Font.Gotham; b.Parent = side
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
         b.MouseButton1Click:Connect(cb)
     end
     btn("Main", 50, function() switch("main") end)
@@ -304,6 +314,7 @@ local function buildUi()
     -- Anomalies Page
     for i, a in ipairs(ANOMALY_DATA) do
         local f = Instance.new("TextLabel"); f.Size = UDim2.new(1, -10, 0, 35); f.Position = UDim2.fromOffset(5, (i-1)*35); f.BackgroundColor3 = Color3.fromRGB(40,40,45); f.Text = a.Name .. " | " .. a.Clue; f.TextColor3 = Color3.new(1,1,1); f.Font = Enum.Font.Gotham; f.TextXAlignment = Enum.TextXAlignment.Left; f.Parent = pageAnomalies
+        Instance.new("UICorner", f).CornerRadius = UDim.new(0, 4)
     end
 
     -- Console Page
@@ -314,6 +325,28 @@ local function buildUi()
 
     local close = Instance.new("TextButton"); close.Size = UDim2.fromOffset(25, 25); close.Position = UDim2.new(1, -30, 0, 5); close.BackgroundTransparency = 1; close.Text = "X"; close.TextColor3 = Color3.new(1,1,1); close.Parent = main
     close.MouseButton1Click:Connect(function() gui.Enabled = false end)
+    
+    -- Make Draggable
+    local dragging, dragInput, dragStart, startPos
+    main.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; dragStart = input.Position; startPos = main.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    main.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
 end
 
 -- ═══════════════════════════════════════════════════
