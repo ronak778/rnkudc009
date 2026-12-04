@@ -1,7 +1,7 @@
 --[[
   UNDOCALLS HUB v2 - FIND THE ANOMALY
   Massive UI, Live Console, Exact Anomaly ESP, Auto-Shoot.
-  FIXED: UI NOW PROPERLY ATTACHES TO THE SCREEN.
+  FIXED: Forced UI to PlayerGui (No gethui bugs).
 ]]
 
 local Players = game:GetService("Players")
@@ -16,7 +16,7 @@ local ENV = (getgenv and getgenv()) or _G
 if ENV.__FTA_UNLOAD then pcall(ENV.__FTA_UNLOAD) end
 
 -- ═══════════════════════════════════════════════════
--- ANOMALY DATABASE (From your decompiled dump)
+-- ANOMALY DATABASE
 -- ═══════════════════════════════════════════════════
 local ANOMALY_DATA = {
     {Id="HeadTurn", Name="Owl Neck", Category="Distorted Limb", Clue="Some necks turn further than they should.", Tip="Heads only turn so far."},
@@ -53,8 +53,6 @@ local CONFIG = {
     NotebookName = "Notebook", NotebookInkName = "Ink", NotebookAttr = "NameWrite",
     MarkerReasons = { LiveGui = "LiveFeed", NearEq = "Whisper", NameGui = "NameNotebook" },
     TorsoNames = { "Torso", "UpperTorso" }, LegNames = { "Left Leg", "Right Leg", "LeftUpperLeg", "RightUpperLeg" }, ArmNames = { "Left Arm", "Right Arm" },
-    
-    -- Thresholds
     ArmMaxY = 2.8, HeadMaxXY = 2.2, LegHiddenTransparency = 0.9, LegHiddenTorsoMax = 0.5,
     HeadTorsoMaxDeg = 110, WaistMaxDeg = 80, HoverDelta = 1.2, FacingDeg = 25, FacingHoldSec = 2,
     TeleportStuds = 15, TwitchDeg = 25, TwitchWindowSec = 1.5, TwitchCount = 2,
@@ -80,19 +78,10 @@ end
 
 local function track(c) conns[#conns+1] = c return c end
 local function finite(v) local x,y,z = v.X,v.Y,v.Z return x==x and y==y and z==z end
-local function wrapDeg(d) return (d + 180) % 360 - 180 end
-local function yawDeg(v) if math.sqrt(v.X*v.X + v.Z*v.Z) < 0.25 then return nil end return math.deg(math.atan2(v.X, v.Z)) end
 local function yawDiffDeg(a, b)
-    local ah = math.sqrt(a.X*a.X + a.Z*a.Z)
-    local bh = math.sqrt(b.X*b.X + b.Z*b.Z)
+    local ah = math.sqrt(a.X*a.X + a.Z*a.Z); local bh = math.sqrt(b.X*b.X + b.Z*b.Z)
     if ah<0.25 or bh<0.25 then return nil end
     return math.abs(math.deg(math.atan2(a.X*b.Z - a.Z*b.X, a.X*b.X + a.Z*b.Z)))
-end
-local function median(list)
-    local n = #list; if n==0 then return nil end
-    local c = {}; for i=1,n do c[i]=list[i] end; table.sort(c)
-    if n%2==1 then return c[(n+1)/2] end
-    return (c[n/2] + c[n/2+1])/2
 end
 local function basePart(parent, name) local p = parent:FindFirstChild(name); if p and p:IsA("BasePart") then return p end return nil end
 local function firstPart(parent, names) for i=1,#names do local p=basePart(parent,names[i]) if p then return p end end return nil end
@@ -100,7 +89,6 @@ local function maxTransparency(parent, names) local best, bp for i=1,#names do l
 local function maxSizeY(parent, names) local best, bp for i=1,#names do local p=basePart(parent,names[i]) if p and (best==nil or p.Size.Y>best) then best, bp = p.Size.Y, p end end return best, bp end
 local function tagPart(inst) local cur = inst for _=1,4 do if not cur then return nil end if cur:IsA("BasePart") then return cur end cur = cur.Parent end return nil end
 local function ownerNpcOf(inst) local cur = inst.Parent while cur do if models[cur] then return cur end cur = cur.Parent end return nil end
-local function subjectPosition(s) if s:IsA("Model") then return s:GetPivot().Position elseif s:IsA("BasePart") then return s.Position end return nil end
 local function trackerFor(model, now) local tr = trackers[model] if not tr then tr = { firstSeen=now, lastPos=nil, lastTime=now, flags={} } trackers[model]=tr end return tr end
 
 -- ═══════════════════════════════════════════════════
@@ -141,7 +129,6 @@ local function sampleMovement(now)
                 if jump > CONFIG.TeleportStuds and (now - tr.lastTime) > 0.1 then tr.flags.Teleport = now + 3 end
             end
             tr.lastPos, tr.lastTime = hrp.Position, now
-            
             if tr.motors then
                 local last = tr.jointLast or {}; tr.jointLast = last
                 for _, mt in ipairs(tr.motors) do
@@ -171,7 +158,6 @@ local function rebuild(now)
         if (e.reasons[reasonId] or 0) < score then e.reasons[reasonId] = score end
     end
 
-    -- Tags & Markers
     for _, inst in ipairs(CollectionService:GetTagged(CONFIG.TagLiveFeed)) do
         if inst:IsDescendantOf(Workspace) then add(ownerNpcOf(inst) or tagPart(inst) or inst, "LiveFeed", 3) end
     end
@@ -183,14 +169,9 @@ local function rebuild(now)
         else
             local m = measure(model)
             local tr = trackerFor(model, now)
-            
-            -- Physical
             for _, id in ipairs(checkPhysical(model, m)) do add(model, id, 2) end
-            
-            -- Movement
             for id, untilT in pairs(tr.flags) do if untilT > now then add(model, id, 2) end end
             
-            -- Watcher (Facing Camera)
             if m.head and cam then
                 local dot = m.head.CFrame.LookVector:Dot((cam.CFrame.Position - m.head.Position).Unit)
                 if dot > 0.85 then add(model, "Watcher", 1) end
@@ -213,9 +194,7 @@ end
 local function getBestTarget()
     local best, bestScore = nil, 0
     for subject, e in pairs(current) do
-        if e.score > bestScore and (os.clock() - e.since) > 1.5 then
-            best, bestScore = e, e.score
-        end
+        if e.score > bestScore and (os.clock() - e.since) > 1.5 then best, bestScore = e, e.score end
     end
     return best
 end
@@ -233,7 +212,7 @@ local function tryShoot()
         local dir = (part.Position - origin).Unit
         pcall(function() remote:FireServer(origin, dir) end)
         logToConsole("SHOT FIRED AT: " .. target.subject.Name)
-        target.since = os.clock() + 2 -- Cooldown
+        target.since = os.clock() + 2
     end
 end
 
@@ -250,7 +229,6 @@ local function syncEsp()
             local txt = Instance.new("TextLabel"); txt.Size = UDim2.fromScale(1,1); txt.BackgroundTransparency = 1; txt.TextColor3 = Color3.fromRGB(255, 100, 100); txt.TextStrokeTransparency = 0; txt.Font = Enum.Font.GothamBold; txt.TextSize = 14; txt.Parent = bb
             espObjects[subject] = { Highlight = hl, Billboard = bb, Text = txt }
         end
-        
         local obj = espObjects[subject]
         local reasonStrings = {}
         for id, _ in pairs(e.reasons) do
@@ -262,16 +240,22 @@ local function syncEsp()
 end
 
 -- ═══════════════════════════════════════════════════
--- UI (UNDOCALLS HUB)
+-- UI (UNDOCALLS HUB) - FORCED PLAYER GUI
 -- ═══════════════════════════════════════════════════
 local function buildUi()
-    gui = Instance.new("ScreenGui"); gui.Name = "UndocallsHub"; gui.ResetOnSpawn = false; gui.DisplayOrder = 999
+    local pg = LocalPlayer:WaitForChild("PlayerGui")
     
-    -- FIXED: Actually parent the UI to the screen!
-    local success, err = pcall(function()
-        if gethui then gui.Parent = gethui() else gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
-    end)
-    if not success then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+    -- Clean up old versions
+    local old = pg:FindFirstChild("UndocallsHub")
+    if old then old:Destroy() end
+
+    gui = Instance.new("ScreenGui")
+    gui.Name = "UndocallsHub"
+    gui.ResetOnSpawn = false
+    gui.DisplayOrder = 999999
+    gui.Parent = pg -- FORCED TO PLAYER GUI
+    
+    print("[Undocalls] UI Parented to:", gui.Parent)
 
     local main = Instance.new("Frame"); main.Size = UDim2.fromOffset(450, 320); main.Position = UDim2.new(0.5, -225, 0.5, -160); main.BackgroundColor3 = Color3.fromRGB(20, 20, 25); main.Parent = gui
     Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
@@ -283,7 +267,6 @@ local function buildUi()
 
     local content = Instance.new("Frame"); content.Size = UDim2.new(1, -120, 1, 0); content.Position = UDim2.fromOffset(120, 0); content.BackgroundTransparency = 1; content.Parent = main
 
-    -- Tabs
     local pageMain = Instance.new("Frame"); pageMain.Size = UDim2.fromScale(1,1); pageMain.BackgroundTransparency = 1; pageMain.Parent = content
     local pageAnomalies = Instance.new("ScrollingFrame"); pageAnomalies.Size = UDim2.fromScale(1,1); pageAnomalies.BackgroundTransparency = 1; pageAnomalies.CanvasSize = UDim2.fromOffset(0, #ANOMALY_DATA * 40); pageAnomalies.Parent = content; pageAnomalies.Visible = false
     local pageConsole = Instance.new("ScrollingFrame"); pageConsole.Size = UDim2.fromScale(1,1); pageConsole.BackgroundTransparency = 1; pageConsole.Parent = content; pageConsole.Visible = false
@@ -292,7 +275,6 @@ local function buildUi()
         pageMain.Visible = p == "main"; pageAnomalies.Visible = p == "anomalies"; pageConsole.Visible = p == "console"
     end
 
-    -- Sidebar Buttons
     local function btn(txt, y, cb)
         local b = Instance.new("TextButton"); b.Size = UDim2.new(1, -10, 0, 35); b.Position = UDim2.fromOffset(5, y); b.BackgroundColor3 = Color3.fromRGB(50, 50, 60); b.Text = txt; b.TextColor3 = Color3.new(1,1,1); b.Font = Enum.Font.Gotham; b.Parent = side
         Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
@@ -302,7 +284,6 @@ local function buildUi()
     btn("Anomalies", 90, function() switch("anomalies") end)
     btn("Console", 130, function() switch("console") end)
 
-    -- Main Page
     local tESP = Instance.new("TextButton"); tESP.Size = UDim2.fromOffset(150, 40); tESP.Position = UDim2.fromOffset(20, 20); tESP.BackgroundColor3 = Color3.fromRGB(100, 0, 0); tESP.Text = "Detect: OFF"; tESP.TextColor3 = Color3.new(1,1,1); tESP.Parent = pageMain
     Instance.new("UICorner", tESP).CornerRadius = UDim.new(0,6)
     tESP.MouseButton1Click:Connect(function() state.esp = not state.esp; tESP.Text = state.esp and "Detect: ON" or "Detect: OFF"; tESP.BackgroundColor3 = state.esp and Color3.fromRGB(0,100,0) or Color3.fromRGB(100,0,0); logToConsole("ESP Toggled: " .. tostring(state.esp)) end)
@@ -311,13 +292,11 @@ local function buildUi()
     Instance.new("UICorner", tShoot).CornerRadius = UDim.new(0,6)
     tShoot.MouseButton1Click:Connect(function() state.autoShoot = not state.autoShoot; tShoot.Text = state.autoShoot and "Shoot (BETA): ON" or "Shoot (BETA): OFF"; tShoot.BackgroundColor3 = state.autoShoot and Color3.fromRGB(0,100,0) or Color3.fromRGB(100,0,0); logToConsole("AutoShoot Toggled: " .. tostring(state.autoShoot)) end)
 
-    -- Anomalies Page
     for i, a in ipairs(ANOMALY_DATA) do
         local f = Instance.new("TextLabel"); f.Size = UDim2.new(1, -10, 0, 35); f.Position = UDim2.fromOffset(5, (i-1)*35); f.BackgroundColor3 = Color3.fromRGB(40,40,45); f.Text = a.Name .. " | " .. a.Clue; f.TextColor3 = Color3.new(1,1,1); f.Font = Enum.Font.Gotham; f.TextXAlignment = Enum.TextXAlignment.Left; f.Parent = pageAnomalies
         Instance.new("UICorner", f).CornerRadius = UDim.new(0, 4)
     end
 
-    -- Console Page
     local consoleText = Instance.new("TextLabel"); consoleText.Size = UDim2.fromScale(1,1); consoleText.BackgroundTransparency = 1; consoleText.TextColor3 = Color3.fromRGB(0, 255, 0); consoleText.Font = Enum.Font.Code; consoleText.TextSize = 12; consoleText.TextXAlignment = Enum.TextXAlignment.Left; consoleText.TextYAlignment = Enum.TextYAlignment.Top; consoleText.Parent = pageConsole
     ENV.__FTA_UPDATE_CONSOLE = function()
         consoleText.Text = table.concat(logHistory, "\n")
