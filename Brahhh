@@ -1,9 +1,8 @@
 --[[
-  UNDOCALLS HUB - FIND THE ANOMALY (FLAWLESS V4)
-  - Hardcoded complete AnomalyInfo database.
-  - Strict marker detection (LiveGui, NameGui, NearEq).
-  - False positives eliminated (Watcher requires 3s stare, Twitch requires 60 deg).
-  - Auto-Shoot ONLY fires on Absolute Markers or Extreme Physical anomalies.
+  UNDoCALLS HUB - FIND THE ANOMALY (FLAWLESS V5)
+  - Scans for specific physical props (Phones, Pens, Bags).
+  - Accurate Watcher (60-degree cone, 2.5s continuous stare).
+  - Auto-Shoot ONLY fires on undeniable evidence.
 ]]
 
 local Players = game:GetService("Players")
@@ -18,83 +17,83 @@ local ENV = (getgenv and getgenv()) or _G
 if ENV.__FTA_UNLOAD then pcall(ENV.__FTA_UNLOAD) end
 
 -- ═══════════════════════════════════════════════════
--- COMPLETE ANOMALY DATABASE (From Decompiled Dump)
+-- COMPLETE ANOMALY DATABASE
 -- ═══════════════════════════════════════════════════
 local ANOMALY_DATA = {
-    {Id="HeadTurn", Name="Owl Neck", Category="Distorted Limb", Clue="Some necks turn further than they should.", Tip="Heads only turn so far."},
-    {Id="LongNeck", Name="The Stretcher", Category="Distorted Limb", Clue="Watch the gap between collar and head.", Tip="Mind the gap between collar and head."},
-    {Id="Folded", Name="Folded Man", Category="Distorted Limb", Clue="Legs belong on the floor.", Tip="Where are their legs?"},
-    {Id="ArmBend", Name="Backhand", Category="Distorted Limb", Clue="Shoulders only bend one way.", Tip="Shoulders bend one way. Check them."},
-    {Id="Twitch", Name="The Twitcher", Category="Distorted Limb", Clue="Nervous? Or broken?", Tip="Watch for a sudden twitch."},
-    {Id="Watcher", Name="The Watcher", Category="Illogical Motion", Clue="It only moves when you look away.", Tip="Look away. Then look back."},
-    {Id="Mirror", Name="Copycat", Category="Illogical Motion", Clue="Turn your head. Does someone follow?", Tip="Turn your head. Who follows?"},
-    {Id="BackwardPhone", Name="Wrong Screen", Category="Illogical Motion", Clue="Who reads a screen facing away?", Tip="Which way do the screens face?"},
-    {Id="Stutter", Name="Lag", Category="Supernatural", Clue="Reality skips a frame.", Tip="Someone skips like a glitch."},
-    {Id="Teleport", Name="Seat Thief", Category="Supernatural", Clue="Weren't they sitting somewhere else?", Tip="Remember who sat where."},
-    {Id="Smile", Name="The Grin", Category="Supernatural", Clue="Faces don't appear out of nowhere.", Tip="Study every face."},
-    {Id="Hover", Name="Levitator", Category="Supernatural", Clue="Everyone sits on the seat. Almost.", Tip="Look under them."},
-    {Id="LongArm", Name="Long Reach", Category="Distorted Limb", Clue="Count where the fingertips end.", Tip="One arm is longer than it should be."},
-    {Id="Whisper", Name="The Murmur", Category="Supernatural", Clue="Nobody here is talking. Listen anyway.", Tip="Stand still. Listen."},
-    {Id="Pale", Name="Cold Skin", Category="Supernatural", Clue="Some passengers look drained of life.", Tip="Someone looks lifeless."},
-    {Id="NoReflection", Name="No Reflection", Category="Supernatural", Clue="Check the windows. Almost everyone shows up.", Tip="Check the windows."},
-    {Id="PhoneFace", Name="Caller ID", Category="Supernatural", Clue="Look at what's on their screen.", Tip="Peek at their screens."},
-    {Id="UpsideCall", Name="Wrong Way Up", Category="Illogical Motion", Clue="Which end goes to the ear?", Tip="How are the phones held?"},
-    {Id="EndlessSip", Name="Bottomless Cup", Category="Illogical Motion", Clue="That's a very long sip.", Tip="That sip is taking too long."},
-    {Id="NoShrink", Name="Endless Lunch", Category="Illogical Motion", Clue="Every other sandwich gets smaller.", Tip="Does the food ever shrink?"},
-    {Id="PoleWrap", Name="Boneless Grip", Category="Distorted Limb", Clue="Hands hold poles. They don't wrap.", Tip="Look at the hands on the poles."},
-    {Id="NoWatch", Name="Phantom Watch", Category="Illogical Motion", Clue="Checking the time on what?", Tip="Check their wrists."},
-    {Id="HandsStretch", Name="Long Grief", Category="Distorted Limb", Clue="Hands should stay on the head.", Tip="Trace the hands back to the head."},
-    {Id="DeepBag", Name="Bottomless Bag", Category="Distorted Limb", Clue="How deep does that bag go?", Tip="How deep does that hand go?"},
-    {Id="ArmsThrough", Name="Through and Through", Category="Distorted Limb", Clue="Folded hands rest on the stomach.", Tip="Where do the folded hands end up?"},
-    {Id="NameNotebook", Name="Familiar Handwriting", Category="Supernatural", Clue="Read what they're writing. It's about you.", Tip="Read what they're writing."},
-    {Id="PageTurn", Name="Self-Reading Paper", Category="Supernatural", Clue="Pages need hands to turn.", Tip="Who's turning the pages?"},
-    {Id="PenSpin", Name="Click Click Click", Category="Supernatural", Clue="Get close. Listen to the pen.", Tip="Get close to the pens. Listen."},
-    {Id="FloatBook", Name="Weightless Read", Category="Supernatural", Clue="Books rest in hands.", Tip="What's holding that book up?"},
-    {Id="BreathingBag", Name="Breathing Luggage", Category="Supernatural", Clue="Bags don't breathe.", Tip="Keep an eye on the bags."},
-    {Id="CeilingBend", Name="Look Up", Category="Distorted Limb", Clue="Staring at the ceiling is fine.", Tip="Heads shouldn't bend back that far."},
-    {Id="SleepDrop", Name="Dead Asleep", Category="Distorted Limb", Clue="Heads nod. They don't fall.", Tip="Look closer at the sleepers."},
-    {Id="HeadphoneScream", Name="Bad Playlist", Category="Supernatural", Clue="What are they listening to?", Tip="Lean in to the headphones."},
-    {Id="UprightReflection", Name="Straight Reflection", Category="Supernatural", Clue="Asleep in the seat, wide awake in the glass.", Tip="Compare sleepers to their reflections."},
-    {Id="BackFace", Name="Back of the Head", Category="Supernatural", Clue="Check the reflection behind them.", Tip="Check the glass behind them."},
-    {Id="FaceSlide", Name="Wandering Face", Category="Supernatural", Clue="Faces stay on the front of heads.", Tip="Faces should stay put."},
-    {Id="WideMouth", Name="Ear to Ear", Category="Supernatural", Clue="Some smiles go too far.", Tip="Look closely at the smiles."},
-    {Id="HeadFollow", Name="Sudden Stare", Category="Illogical Motion", Clue="A head snaps toward you.", Tip="Watch for a head that snaps."},
-    {Id="NeckJut", Name="Neck Out", Category="Distorted Limb", Clue="Heads stay on top of necks.", Tip="Check how heads sit on necks."},
-    {Id="ReflectionLook", Name="Watching Glass", Category="Supernatural", Clue="Their reflection is looking at you.", Tip="Where are the reflections looking?"},
-    {Id="ReflectionFace", Name="Glass Face", Category="Supernatural", Clue="A face in the window.", Tip="Watch the glass beside them."},
-    {Id="ThirdArm", Name="Extra Hand", Category="Distorted Limb", Clue="Count the arms.", Tip="Count the arms."},
-    {Id="BackKnees", Name="Wrong Knees", Category="Distorted Limb", Clue="Knees bend one way.", Tip="Knees bend one way."},
-    {Id="WristSpin", Name="Loose Wrist", Category="Distorted Limb", Clue="Watch the hands closely.", Tip="Watch the wrists."},
-    {Id="Backwards", Name="Wrong Way Round", Category="Illogical Motion", Clue="Seats face one way.", Tip="Who's facing the wrong way?"},
-    {Id="LongLimbs", Name="Uneven", Category="Distorted Limb", Clue="Compare their arms. Then their legs.", Tip="One arm and one leg are longer."},
-    {Id="SoulLeak", Name="Out of Body", Category="Supernatural", Clue="Something keeps trying to leave them.", Tip="Something rises out of them."},
-    {Id="StandDark", Name="Night Stand", Category="Supernatural", Clue="Watch them when the lights go out.", Tip="Watch them when the lights die."},
-    {Id="DarkVisible", Name="Afterglow", Category="Supernatural", Clue="In the dark, nobody should be visible.", Tip="Nobody should be visible in the dark."},
-    {Id="GlowEyes", Name="Night Eyes", Category="Supernatural", Clue="Look for eyes in the dark.", Tip="Look for glowing eyes."},
-    {Id="DarkPose", Name="Shuffle", Category="Supernatural", Clue="Remember how they sat before the blackout.", Tip="Memorize poses before the blackout."},
-    {Id="Ev_SixSeven", Name="Off Beat", Category="Event", Clue="67 event. One can't do the gesture right.", Tip="Watch the gestures."},
-    {Id="Ev_Run", Name="The Runner", Category="Event", Clue="RUN event. Get distance, turn around, shoot.", Tip="Back off, turn, shoot."},
-    {Id="Ev_Empty", Name="Ceiling Crawler", Category="Event", Clue="Empty or not? Look up.", Tip="Look up."},
-    {Id="Ev_Ticket", Name="Fare Dodger", Category="Event", Clue="Ticket check. One does not like being asked.", Tip="Watch who the conductor stops at."},
-    {Id="Ev_Follower", Name="The Ambush", Category="Event", Clue="One is only waiting. It snaps and lunges.", Tip="Shoot the one that lunges."},
-    {Id="Ev_Parasite", Name="Hitchhiker", Category="Event", Clue="It never stays in one body.", Tip="Shoot the body it is in right now."},
-    {Id="Ev_Decouple", Name="Loose End", Category="Event", Clue="The car splits in two.", Tip="Shoot it before the timer runs out."},
-    {Id="Ev_Brake", Name="Dead Stop", Category="Event", Clue="Emergency brake. Something is running at you.", Tip="Mash to get up, then shoot."},
-    {Id="Ev_Birthday", Name="Uninvited", Category="Event", Clue="Birthday event. Everyone claps. Except one.", Tip="Who isn't clapping?"},
-    {Id="Ev_Clones", Name="Misprint", Category="Event", Clue="Clones event. Find the one difference.", Tip="Spot the one difference."},
-    {Id="Ev_NightShift", Name="Light Sleeper", Category="Event", Clue="Night Shift event. One head follows you.", Tip="Walk past the sleepers. Watch their heads."},
-    {Id="Ev_Frozen", Name="Still Breathing", Category="Event", Clue="Frozen event. One chest still moves.", Tip="One chest still moves."},
-    {Id="Ev_Doppelganger", Name="Doppelganger", Category="Event", Clue="It's wearing your face.", Tip="That face looks familiar."},
-    {Id="Ev_Mannequins", Name="Display Model", Category="Event", Clue="Mannequins event. One is breathing.", Tip="One mannequin is breathing."},
-    {Id="TallHead", Name="Tall Order", Category="Distorted Limb", Clue="Heads only grow so tall.", Tip="Check how tall the heads are."},
-    {Id="BagHand", Name="Carry-On", Category="Supernatural", Clue="Something in that bag wants out.", Tip="Watch the bags."},
-    {Id="LiveFeed", Name="Live Feed", Category="Supernatural", Clue="Look at their screen. You're on it.", Tip="Peek at the phones."},
-    {Id="LegSwap", Name="Leg Swap", Category="Illogical Motion", Clue="Crossed legs don't switch by themselves.", Tip="Watch the crossed legs."},
-    {Id="ReversedPen", Name="Wrong End", Category="Illogical Motion", Clue="Which end of the pen touches the paper?", Tip="How are the pens held?"},
-    {Id="BalloonHead", Name="Balloon Head", Category="Distorted Limb", Clue="Heads don't breathe.", Tip="Watch the heads. One swells."},
-    {Id="Translucent", Name="See-Through", Category="Supernatural", Clue="Can you see the seat through them?", Tip="Look through the passengers."},
-    {Id="UpsideCoffee", Name="Upside Cup", Category="Illogical Motion", Clue="That cup is upside down.", Tip="Check how the cups are held."},
-    {Id="Follower", Name="The Ambush", Category="Supernatural", Clue="It sits perfectly still until it suddenly lunges.", Tip="Be ready to shoot the moment it moves."}
+    {Id="HeadTurn", Name="Owl Neck", Category="Distorted Limb", Clue="Some necks turn further than they should."},
+    {Id="LongNeck", Name="The Stretcher", Category="Distorted Limb", Clue="Watch the gap between collar and head."},
+    {Id="Folded", Name="Folded Man", Category="Distorted Limb", Clue="Legs belong on the floor."},
+    {Id="ArmBend", Name="Backhand", Category="Distorted Limb", Clue="Shoulders only bend one way."},
+    {Id="Twitch", Name="The Twitcher", Category="Distorted Limb", Clue="Nervous? Or broken?"},
+    {Id="Watcher", Name="The Watcher", Category="Illogical Motion", Clue="It only moves when you look away."},
+    {Id="Mirror", Name="Copycat", Category="Illogical Motion", Clue="Turn your head. Does someone follow?"},
+    {Id="BackwardPhone", Name="Wrong Screen", Category="Illogical Motion", Clue="Who reads a screen facing away?"},
+    {Id="Stutter", Name="Lag", Category="Supernatural", Clue="Reality skips a frame."},
+    {Id="Teleport", Name="Seat Thief", Category="Supernatural", Clue="Weren't they sitting somewhere else?"},
+    {Id="Smile", Name="The Grin", Category="Supernatural", Clue="Faces don't appear out of nowhere."},
+    {Id="Hover", Name="Levitator", Category="Supernatural", Clue="Everyone sits on the seat. Almost."},
+    {Id="LongArm", Name="Long Reach", Category="Distorted Limb", Clue="Count where the fingertips end."},
+    {Id="Whisper", Name="The Murmur", Category="Supernatural", Clue="Nobody here is talking. Listen anyway."},
+    {Id="Pale", Name="Cold Skin", Category="Supernatural", Clue="Some passengers look drained of life."},
+    {Id="NoReflection", Name="No Reflection", Category="Supernatural", Clue="Almost everyone shows up in the glass."},
+    {Id="PhoneFace", Name="Caller ID", Category="Supernatural", Clue="Look at what's on their screen."},
+    {Id="UpsideCall", Name="Wrong Way Up", Category="Illogical Motion", Clue="Which end goes to the ear?"},
+    {Id="EndlessSip", Name="Bottomless Cup", Category="Illogical Motion", Clue="That's a very long sip."},
+    {Id="NoShrink", Name="Endless Lunch", Category="Illogical Motion", Clue="Every other sandwich gets smaller."},
+    {Id="PoleWrap", Name="Boneless Grip", Category="Distorted Limb", Clue="Hands hold poles. They don't wrap."},
+    {Id="NoWatch", Name="Phantom Watch", Category="Illogical Motion", Clue="Checking the time on what?"},
+    {Id="HandsStretch", Name="Long Grief", Category="Distorted Limb", Clue="Hands should stay on the head."},
+    {Id="DeepBag", Name="Bottomless Bag", Category="Distorted Limb", Clue="How deep does that bag go?"},
+    {Id="ArmsThrough", Name="Through and Through", Category="Distorted Limb", Clue="Folded hands rest on the stomach."},
+    {Id="NameNotebook", Name="Familiar Handwriting", Category="Supernatural", Clue="Read what they're writing."},
+    {Id="PageTurn", Name="Self-Reading Paper", Category="Supernatural", Clue="Pages need hands to turn."},
+    {Id="PenSpin", Name="Click Click Click", Category="Supernatural", Clue="Get close. Listen to the pen."},
+    {Id="FloatBook", Name="Weightless Read", Category="Supernatural", Clue="Books rest in hands."},
+    {Id="BreathingBag", Name="Breathing Luggage", Category="Supernatural", Clue="Bags don't breathe."},
+    {Id="CeilingBend", Name="Look Up", Category="Distorted Limb", Clue="Staring at the ceiling is fine."},
+    {Id="SleepDrop", Name="Dead Asleep", Category="Distorted Limb", Clue="Heads nod. They don't fall."},
+    {Id="HeadphoneScream", Name="Bad Playlist", Category="Supernatural", Clue="What are they listening to?"},
+    {Id="UprightReflection", Name="Straight Reflection", Category="Supernatural", Clue="Asleep in the seat, awake in glass."},
+    {Id="BackFace", Name="Back of the Head", Category="Supernatural", Clue="Check the reflection behind them."},
+    {Id="FaceSlide", Name="Wandering Face", Category="Supernatural", Clue="Faces stay on the front of heads."},
+    {Id="WideMouth", Name="Ear to Ear", Category="Supernatural", Clue="Some smiles go too far."},
+    {Id="HeadFollow", Name="Sudden Stare", Category="Illogical Motion", Clue="A head snaps toward you."},
+    {Id="NeckJut", Name="Neck Out", Category="Distorted Limb", Clue="Heads stay on top of necks."},
+    {Id="ReflectionLook", Name="Watching Glass", Category="Supernatural", Clue="Their reflection is looking at you."},
+    {Id="ReflectionFace", Name="Glass Face", Category="Supernatural", Clue="A face in the window."},
+    {Id="ThirdArm", Name="Extra Hand", Category="Distorted Limb", Clue="Count the arms."},
+    {Id="BackKnees", Name="Wrong Knees", Category="Distorted Limb", Clue="Knees bend one way."},
+    {Id="WristSpin", Name="Loose Wrist", Category="Distorted Limb", Clue="Watch the hands closely."},
+    {Id="Backwards", Name="Wrong Way Round", Category="Illogical Motion", Clue="Seats face one way."},
+    {Id="LongLimbs", Name="Uneven", Category="Distorted Limb", Clue="One arm and one leg are longer."},
+    {Id="SoulLeak", Name="Out of Body", Category="Supernatural", Clue="Something keeps trying to leave them."},
+    {Id="StandDark", Name="Night Stand", Category="Supernatural", Clue="Watch them when the lights die."},
+    {Id="DarkVisible", Name="Afterglow", Category="Supernatural", Clue="Nobody should be visible in the dark."},
+    {Id="GlowEyes", Name="Night Eyes", Category="Supernatural", Clue="Look for glowing eyes."},
+    {Id="DarkPose", Name="Shuffle", Category="Supernatural", Clue="Memorize poses before the blackout."},
+    {Id="Ev_SixSeven", Name="Off Beat", Category="Event", Clue="67 event. One can't do the gesture."},
+    {Id="Ev_Run", Name="The Runner", Category="Event", Clue="RUN event. Back off, turn, shoot."},
+    {Id="Ev_Empty", Name="Ceiling Crawler", Category="Event", Clue="Empty or not? Look up."},
+    {Id="Ev_Ticket", Name="Fare Dodger", Category="Event", Clue="Watch who the conductor stops at."},
+    {Id="Ev_Follower", Name="The Ambush", Category="Event", Clue="Shoot the one that lunges."},
+    {Id="Ev_Parasite", Name="Hitchhiker", Category="Event", Clue="Shoot the body it is in right now."},
+    {Id="Ev_Decouple", Name="Loose End", Category="Event", Clue="Shoot it before the timer runs out."},
+    {Id="Ev_Brake", Name="Dead Stop", Category="Event", Clue="Mash to get up, then shoot."},
+    {Id="Ev_Birthday", Name="Uninvited", Category="Event", Clue="Who isn't clapping?"},
+    {Id="Ev_Clones", Name="Misprint", Category="Event", Clue="Spot the one difference."},
+    {Id="Ev_NightShift", Name="Light Sleeper", Category="Event", Clue="Watch their heads."},
+    {Id="Ev_Frozen", Name="Still Breathing", Category="Event", Clue="One chest still moves."},
+    {Id="Ev_Doppelganger", Name="Doppelganger", Category="Event", Clue="That face looks familiar."},
+    {Id="Ev_Mannequins", Name="Display Model", Category="Event", Clue="One mannequin is breathing."},
+    {Id="TallHead", Name="Tall Order", Category="Distorted Limb", Clue="Check how tall the heads are."},
+    {Id="BagHand", Name="Carry-On", Category="Supernatural", Clue="Watch the bags."},
+    {Id="LiveFeed", Name="Live Feed", Category="Supernatural", Clue="Peek at the phones."},
+    {Id="LegSwap", Name="Leg Swap", Category="Illogical Motion", Clue="Watch the crossed legs."},
+    {Id="ReversedPen", Name="Wrong End", Category="Illogical Motion", Clue="How are the pens held?"},
+    {Id="BalloonHead", Name="Balloon Head", Category="Distorted Limb", Clue="One head swells."},
+    {Id="Translucent", Name="See-Through", Category="Supernatural", Clue="Look through the passengers."},
+    {Id="UpsideCoffee", Name="Upside Cup", Category="Illogical Motion", Clue="Check how the cups are held."},
+    {Id="Follower", Name="The Ambush", Category="Supernatural", Clue="Be ready to shoot the moment it moves."}
 }
 local anomalyById = {}
 for _, a in ipairs(ANOMALY_DATA) do anomalyById[a.Id] = a end
@@ -107,15 +106,15 @@ local CONFIG = {
     TorsoNames = { "Torso", "UpperTorso" }, LegNames = { "Left Leg", "Right Leg", "LeftUpperLeg", "RightUpperLeg" }, ArmNames = { "Left Arm", "Right Arm" },
     
     -- Strict Physical Thresholds
-    ArmMaxY = 3.0, 
-    HeadMaxXY = 2.5, 
+    ArmMaxY = 2.5, 
+    HeadMaxXY = 2.2, 
     LegHiddenTransparency = 0.9, 
-    HeadTorsoMaxDeg = 130, 
+    HeadTorsoMaxDeg = 120, 
     
     -- Strict Movement Thresholds
     TeleportStuds = 25, 
     TwitchDeg = 60, 
-    WatcherTime = 3.0, 
+    WatcherTime = 2.5, 
     
     ScanInterval = 0.2, MaxDistance = 150, MaxHighlights = 20, ShotCooldown = 0.8
 }
@@ -170,12 +169,30 @@ local function checkPhysical(model, m)
     local hits = {}
     if m.legT and m.legT >= CONFIG.LegHiddenTransparency then table.insert(hits, "Folded") end
     if m.armY and m.armY > CONFIG.ArmMaxY then table.insert(hits, "LongArm") end
-    if m.headSize and (m.headSize.X > CONFIG.HeadMaxXY or m.headSize.Y > CONFIG.HeadMaxXY) then 
-        if m.headSize.Y > 4.0 then table.insert(hits, "TallHead") else table.insert(hits, "BalloonHead") end
+    
+    if m.headSize then 
+        if m.headSize.X > 2.5 or m.headSize.Z > 2.5 then 
+            table.insert(hits, "BalloonHead") 
+        elseif m.headSize.Y > 2.5 then 
+            table.insert(hits, "TallHead") 
+        end
     end
+    
     if m.headT and m.headT > 0.3 then table.insert(hits, "Translucent") end
     if m.yawHeadTorso and m.yawHeadTorso > CONFIG.HeadTorsoMaxDeg then table.insert(hits, "HeadTurn") end
-    if model:FindFirstChild("Flashlight") then table.insert(hits, "Flashlight") end
+    
+    -- Scan for specific physical props / tools
+    for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("BasePart") or d:IsA("Tool") or d:IsA("Model") then
+            local n = d.Name:lower()
+            if n:find("phone") then table.insert(hits, "PhoneFace") end
+            if n:find("bag") then table.insert(hits, "BagHand") end
+            if n:find("pen") then table.insert(hits, "PenSpin") end
+            if n:find("book") or n:find("paper") then table.insert(hits, "PageTurn") end
+            if n:find("cup") then table.insert(hits, "EndlessSip") end
+        end
+    end
+    
     return hits
 end
 
@@ -218,39 +235,44 @@ local function rebuild(now)
         if (e.reasons[reasonId] or 0) < score then e.reasons[reasonId] = score end
     end
 
-    -- 1. EXACT MARKER SCAN (From AnomalyClient Decompiled)
-    for _, inst in ipairs(Workspace:GetDescendants()) do
-        if inst:IsA("SurfaceGui") and inst.Name == "LiveGui" then
-            local owner = ownerNpcOf(inst)
-            if owner then add(owner, "LiveFeed", 3) end
-        elseif inst:IsA("SurfaceGui") and inst.Name == "NameGui" then
-            local owner = ownerNpcOf(inst)
-            if owner then add(owner, "NameNotebook", 3) end
-        elseif inst:IsA("EqualizerSoundEffect") and inst.Name == "NearEq" then
-            local owner = ownerNpcOf(inst)
-            if owner then add(owner, "Whisper", 3) end
+    -- 1. EXACT MARKER SCAN (From AnomalyClient)
+    for _, inst in ipairs(CollectionService:GetTagged("LiveFeed")) do
+        local model = ownerNpcOf(inst)
+        if model then add(model, "LiveFeed", 3) end
+    end
+    for _, inst in ipairs(CollectionService:GetTagged("NearSound")) do
+        local model = ownerNpcOf(inst)
+        if model then add(model, "Whisper", 3) end
+    end
+
+    -- 2. SurfaceGui Scan
+    for model, hum in pairs(models) do
+        for _, d in ipairs(model:GetDescendants()) do
+            if d:IsA("SurfaceGui") then
+                if d.Name == "LiveGui" then add(model, "LiveFeed", 3) end
+                if d.Name == "NameGui" then add(model, "NameNotebook", 3) end
+            end
         end
     end
 
+    -- 3. Physical & Movement Checks
     for model, hum in pairs(models) do
-        if not model.Parent or hum.Parent ~= model then models[model] = nil; trackers[model] = nil
+        if not model.Parent or hum.Parent ~= model then 
+            models[model] = nil; trackers[model] = nil
         else
             local m = measure(model)
             local tr = trackerFor(model, now)
             
-            -- Physical Traits
-            for _, id in ipairs(checkPhysical(model, m)) do add(model, id, 3) end
-            
-            -- Movement Traits
+            for _, id in ipairs(checkPhysical(model, m)) do add(model, id, 2) end
             for id, untilT in pairs(tr.flags) do 
                 if untilT > now then add(model, id, 2) end 
             end
             
-            -- The Watcher (Strict: Must stare directly at you for 3 seconds)
+            -- Watcher (Expanded Cone, 2.5s Continuous Stare)
             if m.head and cam then
                 local dir = (cam.CFrame.Position - m.head.Position).Unit
                 local dot = m.head.CFrame.LookVector:Dot(dir)
-                if dot > 0.90 then -- Very strict
+                if dot > 0.6 then
                     tr.facingSince = tr.facingSince or now
                     if (now - tr.facingSince) >= CONFIG.WatcherTime then add(model, "Watcher", 3) end
                 else
@@ -275,7 +297,7 @@ end
 local function getBestTarget()
     local best, bestScore = nil, 0
     for subject, e in pairs(current) do
-        -- Require score >= 3 to shoot. Prevents shooting random twitches/teleports.
+        -- Require score >= 3 to shoot. Prevents shooting random twitches.
         if e.score >= 3 and (os.clock() - e.since) > 1.5 then
             if e.score > bestScore then best, bestScore = e, e.score end
         end
