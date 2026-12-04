@@ -104,6 +104,13 @@ local CONFIG = {
 		Trail = true, Motor6D = true, Accessory = true, Smoke = true, Fire = true, Sparkles = true,
 	},
 	IgnoredNames = { NearEq = true, LiveGui = true, NameGui = true }, -- [doc] created client-side by AnomalyClient
+	-- v4: facts read from the decompiled client scripts + new thresholds --------------------
+	AttrMarkers = { NoReflection = "NoReflection", ReflectLook = "ReflectionLook", ReflectFace = "ReflectionFace" }, -- [doc] Reflections script: attribute on a passenger -> AnomalyInfo Id
+	CarHalfX = 44, CarHalfZ = 8, -- [doc] the wagon test the Reflections script runs on the camera (car has Passengers + Seats children)
+	MeshRelTol = 0.15, MeshAbsTol = 0.08, -- [tune] SpecialMesh.Scale of a part (Head.Mesh) vs crowd / own baseline
+	DarkPoseDeg = 35, DarkStandStuds = 0.7, -- [tune] change since just before the LightsOut phase ([doc] attribute LightsOut on the player)
+	MotionFloor = 0.5, -- [tune] degrees per second of joint motion that counts as "moving" (frozen / mannequin events)
+	CloneColorTol = 0.06, -- [tune] summed |dR|+|dG|+|dB| (0..1 scale) against the clones' median
 	-- scanning / esp / shooting --------------------------------------------------
 	ScanInterval = 0.25, -- [tune]
 	MaxSubjectDistance = 150, -- [tune] studs from camera; guards against other runs far away
@@ -147,6 +154,10 @@ local anomalyById = {} -- [Id] = { Id, Name, Category, Clue, Tip }   (Replicated
 local idHits = {} -- last Id probe sweep, for the dump: { { inst, id, how } }
 local crowdInfo = {} -- [Model] = crowd deviations from the last scan, for the dump
 local baselines = setmetatable({}, { __mode = "k" }) -- [Model] = slim rig snapshot taken BaselineSec after first sight; cleared when InRun changes
+local eventName, parasite -- Remotes.EventFX name / Remotes.Parasite host (both read from the decompiled client scripts)
+local eventModels = {} -- [Model] = "Chaser" | "Crawler"
+local preDark, darkFrozen = {}, false -- rig pose from just before the LightsOut phase
+local carCache = setmetatable({}, { __mode = "k" })
 
 local runsFolder, fireRemote, gui, espFolder, statusLabel
 local btnEsp, btnShoot, btnScore
@@ -411,12 +422,14 @@ local function familyOf(reason)
 		return f
 	end
 	local prefix = reason:match("^(%a+):")
-	if prefix == "Id" then
+	if prefix == "Id" or prefix == "Marker" or prefix == "Event" or prefix == "Attr" then
 		return "marker"
-	elseif prefix == "Crowd" then
+	elseif prefix == "Crowd" or prefix == "Clones" then
 		return "physical"
-	elseif prefix == "Changed" or prefix == "Added" then
+	elseif prefix == "Changed" or prefix == "Added" or prefix == "Dark" then
 		return "change"
+	elseif prefix == "Motion" then
+		return "motion"
 	elseif prefix == "Pose" or prefix == "Prop" then
 		return "pose"
 	end
@@ -552,22 +565,94 @@ local function signOutliers(entries, shareMin, minAbs)
 	return odd
 end
 
+local TRUSTED_PREFIX = { Id = true, Marker = true, Event = true }
+
+local function truthy(v)
+	return v ~= nil and v ~= false and v ~= 0 and v ~= ""
+end
+
+-- the wagon model (owns Passengers + Seats) an instance lives in
+local function carOf(inst)
+	local c = carCache[inst]
+	if c then
+		return c
+	end
+	local cur = inst
+	while cur and cur ~= Workspace do
+		if cur:IsA("Model") and cur:FindFirstChild("Passengers") and cur:FindFirstChild("Seats") then
+			carCache[inst] = cur
+			return cur
+		end
+		cur = cur.Parent
+	end
+	return nil
+end
+
+-- same wagon test the Reflections script uses on the camera
+local function currentCar(cam)
+	if not (runsFolder and cam and LocalPlayer:GetAttribute("InRun")) then
+		return nil
+	end
+	local cp = cam.CFrame.Position
+	for _, run in ipairs(runsFolder:GetChildren()) do
+		for _, car in ipairs(run:GetChildren()) do
+			if car:IsA("Model") and car:FindFirstChild("Passengers") and car:FindFirstChild("Seats") then
+				local p = car:GetPivot().Position
+				if math.abs(cp.X - p.X) < CONFIG.CarHalfX and math.abs(cp.Z - p.Z) < CONFIG.CarHalfZ then
+					return car
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- largest joint rotation between two { [jointName] = CFrame } maps, in degrees
+local function poseDelta(a, b)
+	local worst = 0
+	for nm, ta in pairs(a) do
+		local tb = b[nm]
+		if tb then
+			local _, ang = ta:ToObjectSpace(tb):ToAxisAngle()
+			worst = math.max(worst, math.deg(ang))
+		end
+	end
+	return worst
+end
 local function rigSnapshot(model)
 	local torso = firstPart(model, CONFIG.TorsoNames)
 	if not torso or torso.Size.Y < 1e-3 then
 		return nil
 	end
 	local th = torso.Size.Y
-	local s = { sizes = {}, transp = {}, joints = {}, angles = {}, motors = {}, props = {}, keys = {}, armParts = 0 }
+	local s = { sizes = {}, transp = {}, joints = {}, angles = {}, motors = {}, props = {}, keys = {}, colors = {},
+		mesh = {}, tf = {}, glow = 0, armParts = 0 }
 	for _, d in ipairs(model:GetDescendants()) do
 		if CONFIG.AddedClasses[d.ClassName] and not CONFIG.IgnoredNames[d.Name] then
 			s.keys[d.ClassName .. ":" .. d.Name] = true
+		end
+		if d:IsA("Light") then
+			if d.Enabled then
+				s.glow = s.glow + 1
+			end
+		elseif d:IsA("BasePart") then
+			if d.Material == Enum.Material.Neon and d.Name ~= "HumanoidRootPart" and d.Transparency < 0.95 then
+				s.glow = s.glow + 1
+			end
+			if d:GetAttribute("MirrorAxis") ~= nil then
+				s.mirror = d.Name
+			end
 		end
 		if d:IsA("BasePart") then
 			local nm = d.Name
 			if s.sizes[nm] == nil then
 				s.sizes[nm] = d.Size / th
 				s.transp[nm] = d.Transparency
+				s.colors[nm] = Vector3.new(d.Color.R, d.Color.G, d.Color.B)
+				local mesh = d:FindFirstChildOfClass("SpecialMesh")
+				if mesh then
+					s.mesh[nm] = mesh.Scale
+				end
 			end
 			if not RIG_PART[nm] and s.props[nm] == nil then
 				s.props[nm] = d
@@ -581,6 +666,7 @@ local function rigSnapshot(model)
 				s.joints[nm] = (d.C0.Position.Magnitude + d.C1.Position.Magnitude) / th
 				local _, ang = d.Transform:ToAxisAngle()
 				s.angles[nm] = math.deg(ang)
+				s.tf[nm] = d.Transform
 			end
 			s.motors[#s.motors + 1] = d
 		end
@@ -591,6 +677,10 @@ local function rigSnapshot(model)
 		local decal = head:FindFirstChildWhichIsA("Decal")
 		s.face = decal and decal.Texture or nil
 	end
+	local hrp = model:FindFirstChild("HumanoidRootPart")
+	s.rootY = (hrp and hrp:IsA("BasePart")) and hrp.Position.Y or nil
+	local hum = models[model]
+	s.sit = hum and hum.Sit
 	return s
 end
 
@@ -611,6 +701,12 @@ local function crowdStats(snaps)
 			put("sy:" .. nm, sz.Y)
 			put("sz:" .. nm, sz.Z)
 			put("tr:" .. nm, s.transp[nm])
+			local msc = s.mesh[nm]
+			if msc then
+				put("mx:" .. nm, msc.X)
+				put("my:" .. nm, msc.Y)
+				put("mz:" .. nm, msc.Z)
+			end
 		end
 		for nm, v in pairs(s.joints) do
 			put("jo:" .. nm, v)
@@ -686,6 +782,14 @@ local function crowdFindings(s, stats)
 			end
 		end
 	end
+	for nm, sc in pairs(s.mesh) do
+		for axis, v in pairs({ x = sc.X, y = sc.Y, z = sc.Z }) do
+			local m = med["m" .. axis .. ":" .. nm]
+			if m and math.abs(v - m) > math.max(CONFIG.MeshAbsTol, CONFIG.MeshRelTol * math.abs(m)) then
+				flag("Crowd:Mesh." .. axis:upper() .. "." .. nm, 2, nm)
+			end
+		end
+	end
 	if med.arms and s.armParts - med.arms >= 1 then
 		flag("ExtraArm", 2, nil)
 	end
@@ -716,12 +820,174 @@ local function baselineFindings(base, s, common)
 			flag("Changed:Joint." .. nm, nm)
 		end
 	end
+	for nm, sc in pairs(s.mesh) do
+		local b = base.mesh and base.mesh[nm]
+		if b and (sc - b).Magnitude > math.max(CONFIG.MeshAbsTol, CONFIG.MeshRelTol * b.Magnitude) then
+			flag("Changed:Mesh." .. nm, nm)
+		end
+	end
 	if base.face and s.face and base.face ~= s.face then
 		flag("Changed:Face", "Head")
 	end
 	for key in pairs(s.keys) do
 		if not base.keys[key] and not common[key] then
 			flag("Added:" .. key, nil)
+		end
+	end
+	return out
+end
+------------------------------------------------------------------ wagon context + event / dark / attribute checks (v4)
+local function buildContext(snaps, attrHits, attrNames, attrOwner)
+	local ctx = { n = 0, ev = eventName, attrHits = attrHits, preDark = preDark, keyCount = {}, colorMed = {}, attrSingles = {} }
+	local dark = truthy(LocalPlayer:GetAttribute("LightsOut"))
+	ctx.dark = dark
+	local glow, motion, mirrors, colorLists = {}, {}, {}, {}
+	for model, s in pairs(snaps) do
+		ctx.n = ctx.n + 1
+		glow[#glow + 1] = s.glow
+		local tr = trackers[model]
+		if tr and tr.motion then
+			motion[#motion + 1] = tr.motion
+		end
+		for key in pairs(s.keys) do
+			ctx.keyCount[key] = (ctx.keyCount[key] or 0) + 1
+		end
+		if s.mirror then
+			mirrors[#mirrors + 1] = model
+		end
+		for nm, c in pairs(s.colors) do
+			local l = colorLists[nm]
+			if not l then
+				l = { r = {}, g = {}, b = {} }
+				colorLists[nm] = l
+			end
+			l.r[#l.r + 1] = c.X
+			l.g[#l.g + 1] = c.Y
+			l.b[#l.b + 1] = c.Z
+		end
+	end
+	ctx.glowMed = (#glow >= CONFIG.MinPeers) and median(glow) or 0
+	ctx.motionMed = (#motion >= CONFIG.MinPeers) and median(motion) or nil
+	ctx.mirrorUnique = (#mirrors == 1) and mirrors[1] or nil
+	for name, c in pairs(attrNames) do
+		if c == 1 and ctx.n >= CONFIG.MinPeers and not CONFIG.AttrMarkers[name] then
+			local owner = attrOwner[name]
+			local l = ctx.attrSingles[owner]
+			if not l then
+				l = {}
+				ctx.attrSingles[owner] = l
+			end
+			l[#l + 1] = name
+		end
+	end
+	for nm, l in pairs(colorLists) do
+		if #l.r >= CONFIG.MinPeers and #l.r == ctx.n then
+			ctx.colorMed[nm] = { median(l.r), median(l.g), median(l.b) }
+		end
+	end
+	-- pose memory: refreshed every scan until the first LightsOut, then frozen for the rest of the wagon
+	if dark then
+		darkFrozen = true
+	end
+	if not darkFrozen then
+		for model, s in pairs(snaps) do
+			preDark[model] = { tf = s.tf, y = s.rootY, sit = s.sit }
+		end
+	end
+	ctx.darkFrozen = darkFrozen
+	if darkFrozen then
+		local deltas, list = {}, {}
+		for model, s in pairs(snaps) do
+			local pre = preDark[model]
+			if pre then
+				local d = poseDelta(pre.tf, s.tf)
+				deltas[model] = d
+				list[#list + 1] = d
+			end
+		end
+		ctx.darkDelta = deltas
+		ctx.darkMed = (#list >= CONFIG.MinPeers) and median(list) or nil
+	end
+	return ctx
+end
+
+local function contextFindings(model, s, ctx)
+	local out = {}
+	local function flag(reason, score, partName)
+		out[#out + 1] = { reason = reason, score = score, partName = partName }
+	end
+	-- attributes the game puts on a passenger (names from the Reflections script)
+	for attr, id in pairs(CONFIG.AttrMarkers) do
+		local hits = ctx.attrHits[attr]
+		if hits then
+			for _, m in ipairs(hits) do
+				if m == model then
+					flag("Id:" .. id, (#hits == 1) and 3 or 1, "Head")
+				end
+			end
+		end
+	end
+	if s.mirror then
+		flag("Marker:MirrorAxis", (ctx.mirrorUnique == model) and 3 or 1, s.mirror)
+	end
+	local singles = ctx.attrSingles[model]
+	if singles then
+		for _, name in ipairs(singles) do
+			flag("Attr:" .. name, 2, "Head")
+		end
+	end
+	-- lights-out phase
+	if ctx.dark and s.glow > ctx.glowMed then
+		flag("Dark:Glow", 2, "Head")
+	end
+	if ctx.darkFrozen then
+		local d = ctx.darkDelta and ctx.darkDelta[model]
+		if d and d > CONFIG.DarkPoseDeg and d > 2 * math.max(ctx.darkMed or 0, 5) then
+			flag("Dark:Pose", 2, nil)
+		end
+		local pre = ctx.preDark[model]
+		if pre and pre.y and s.rootY and math.abs(s.rootY - pre.y) > CONFIG.DarkStandStuds then
+			flag("Dark:Stand", 2, nil)
+		elseif pre and pre.sit and s.sit == false then
+			flag("Dark:Stand", 2, nil)
+		end
+	end
+	-- events announced through Remotes.EventFX
+	local ev = ctx.ev
+	local tr = trackers[model]
+	local mo = tr and tr.motion
+	local md = ctx.motionMed
+	if ev and mo and md then
+		local floor = CONFIG.MotionFloor
+		if (ev == "Frozen" or ev == "Mannequins") and mo > math.max(floor, 3 * md) then
+			flag("Motion:" .. ev, 2, nil)
+		elseif ev == "Birthday" and md > 10 * floor and mo < 0.35 * md then
+			flag("Motion:Birthday", 2, nil)
+		elseif ev == "SixSeven" and math.abs(mo - md) > 0.6 * math.max(md, 10 * floor) then
+			flag("Motion:SixSeven", 2, nil)
+		end
+	end
+	if (ev == "Clones" or ev == "Doppelganger") and ctx.n >= CONFIG.MinPeers then
+		if ev == "Clones" then
+			for key in pairs(s.keys) do
+				if (ctx.keyCount[key] or 0) == 1 then
+					flag("Clones:Extra." .. key, 3, nil)
+				end
+			end
+			for key, c in pairs(ctx.keyCount) do
+				if c == ctx.n - 1 and not s.keys[key] then
+					flag("Clones:Missing." .. key, 3, nil)
+				end
+			end
+			for nm, c in pairs(s.colors) do
+				local m = ctx.colorMed[nm]
+				if m and (math.abs(c.X - m[1]) + math.abs(c.Y - m[2]) + math.abs(c.Z - m[3])) > CONFIG.CloneColorTol then
+					flag("Clones:Color." .. nm, 3, nm)
+				end
+			end
+		end
+		if ctx.faceMode and s.face and s.face ~= ctx.faceMode then
+			flag("Clones:Face", 3, "Head")
 		end
 	end
 	return out
@@ -736,6 +1002,9 @@ local function onAdded(inst)
 	elseif inst:IsA("Model") and inst.Name == CONFIG.NotebookName then
 		notebooks[inst] = true
 	end
+	if inst:IsA("Model") and (inst.Name == "Chaser" or inst.Name == "Crawler") then
+		eventModels[inst] = inst.Name
+	end
 	local reason = CONFIG.MarkerReasons[inst.Name]
 	if reason then
 		markers[inst] = reason
@@ -749,6 +1018,7 @@ local function onRemoving(inst)
 	end
 	models[inst] = nil
 	notebooks[inst] = nil
+	eventModels[inst] = nil
 	markers[inst] = nil
 	trackers[inst] = nil
 end
@@ -806,6 +1076,7 @@ local function sampleMovement(now)
 							local prev = last[mt]
 							if prev and settled then
 								local _, ang = prev:ToObjectSpace(rel):ToAxisAngle()
+								tr.motionAcc = (tr.motionAcc or 0) + math.deg(ang)
 								if math.deg(ang) >= CONFIG.TwitchDeg then
 									local jl = tr.jumps
 									if not jl then
@@ -955,17 +1226,35 @@ local function rebuild(now)
 		end
 	end
 
+	local curCar = currentCar(cam)
 	-- measure every NPC once
 	local ms, snaps, offsets = {}, {}, {}
 	local lists = { seat = {}, abs = {} }
 	local facings, bucket = {}, {}
 	local addedCount = {}
+	local attrHits, attrNames, attrOwner = {}, {}, {}
 	for model, hum in pairs(models) do
-		if not model.Parent or hum.Parent ~= model then
+		if eventModels[model] or (curCar and carOf(model) and carOf(model) ~= curCar) then
+			-- an event creature, or a passenger of another wagon: kept out of this wagon's crowd statistics
+		elseif not model.Parent or hum.Parent ~= model then
 			models[model] = nil
 			trackers[model] = nil
 		else
 			ms[model] = measure(model)
+			for attr in pairs(CONFIG.AttrMarkers) do
+				if truthy(model:GetAttribute(attr)) then
+					local l = attrHits[attr]
+					if not l then
+						l = {}
+						attrHits[attr] = l
+					end
+					l[#l + 1] = model
+				end
+			end
+			for name in pairs(model:GetAttributes()) do
+				attrNames[name] = (attrNames[name] or 0) + 1
+				attrOwner[name] = model
+			end
 			local off, _, kind = hoverOffsetOf(model)
 			if off then
 				offsets[model] = { v = off, kind = kind }
@@ -975,8 +1264,19 @@ local function rebuild(now)
 			if snap then
 				snaps[model] = snap
 				local trk = trackerFor(model, now)
+				if trk.motionT then
+					local dtm = now - trk.motionT
+					if dtm >= 0.2 then
+						local rate = (trk.motionAcc or 0) / dtm
+						trk.motion = trk.motion and (trk.motion * 0.6 + rate * 0.4) or rate
+						trk.motionAcc, trk.motionT = 0, now
+					end
+				else
+					trk.motionT = now
+				end
 				if not baselines[model] and (now - trk.firstSeen) > CONFIG.BaselineSec then
-					baselines[model] = { sizes = snap.sizes, transp = snap.transp, joints = snap.joints, keys = snap.keys, face = snap.face }
+					baselines[model] = { sizes = snap.sizes, transp = snap.transp, joints = snap.joints, keys = snap.keys, face = snap.face,
+						mesh = snap.mesh }
 				end
 				local base = baselines[model]
 				if base then
@@ -1017,6 +1317,8 @@ local function rebuild(now)
 		end
 	end
 	local stats = CONFIG.Detect.Crowd and crowdStats(snaps) or nil
+	local ctx = buildContext(snaps, attrHits, attrNames, attrOwner)
+	ctx.faceMode = stats and stats.face or nil
 	local oddSeat, oddProp = {}, {}
 	for _, model in ipairs(signOutliers(facings, CONFIG.SeatSignShare, CONFIG.SeatFlipMin)) do
 		oddSeat[model] = true
@@ -1035,6 +1337,20 @@ local function rebuild(now)
 		sweepIds(add)
 	end
 
+	for model, kind in pairs(eventModels) do
+		if model.Parent and model:GetAttribute("Idle") ~= "Dead" then
+			local owner = model:GetAttribute("Owner")
+			if owner == nil or owner == LocalPlayer.UserId or LocalPlayer:GetAttribute("Down") then
+				add(model, "Event:" .. kind, 3, basePart(model, "Head") or basePart(model, "HumanoidRootPart"))
+			end
+		end
+	end
+	if parasite and parasite.model and parasite.model.Parent then
+		local t = os.clock()
+		if t >= parasite.readyAt and t - parasite.at < 40 then
+			add(parasite.model, "Event:Parasite", 3, basePart(parasite.model, "Head"))
+		end
+	end
 	for model, m in pairs(ms) do
 		local tr = trackerFor(model, now)
 
@@ -1075,6 +1391,17 @@ local function rebuild(now)
 				crowdInfo[model] = ci
 			end
 			for _, f in ipairs(baselineFindings(ownBase, snaps[model], common)) do
+				add(model, f.reason, f.score, f.partName and basePart(model, f.partName) or nil)
+				ci[#ci + 1] = f
+			end
+		end
+		if snaps[model] then
+			local ci = crowdInfo[model]
+			if not ci then
+				ci = {}
+				crowdInfo[model] = ci
+			end
+			for _, f in ipairs(contextFindings(model, snaps[model], ctx)) do
 				add(model, f.reason, f.score, f.partName and basePart(model, f.partName) or nil)
 				ci[#ci + 1] = f
 			end
@@ -1120,6 +1447,14 @@ local function rebuild(now)
 		end
 	end
 
+	if curCar then
+		for subject in pairs(snap) do
+			local c = carOf(subject)
+			if c and c ~= curCar then
+				snap[subject] = nil
+			end
+		end
+	end
 	for subject, e in pairs(snap) do
 		local old = current[subject]
 		e.since = old and old.since or now
@@ -1130,10 +1465,18 @@ end
 
 ------------------------------------------------------------------ shooting
 local function canShoot()
-	return LocalPlayer:GetAttribute("InRun") == true
-		and LocalPlayer:GetAttribute("Phase") == "Watching"
-		and not LocalPlayer:GetAttribute("Down")
-		and not LocalPlayer:GetAttribute("Reloading")
+	local p = LocalPlayer
+	return p:GetAttribute("InRun") == true
+		and p:GetAttribute("Phase") == "Watching"
+		and not p:GetAttribute("Down")
+		and not p:GetAttribute("Reloading")
+		and not p:GetAttribute("Cutting")
+		and not p:GetAttribute("BrakeCam")
+		and not p:GetAttribute("FightCam")
+		and not p:GetAttribute("EmoteId")
+		and not p:GetAttribute("AdminPanelOpen")
+		and eventName ~= "NoShoot" -- the banner says "don't shoot anyone": that is the Trust ending
+		and eventName ~= "Secret"
 end
 
 local function resolveFire()
@@ -1231,7 +1574,7 @@ local function shootable(entry)
 		return false
 	end
 	for reason in pairs(entry.reasons) do
-		if CONFIG.TrustedAlone[reason] or reason:sub(1, 3) == "Id:" then
+		if CONFIG.TrustedAlone[reason] or TRUSTED_PREFIX[reason:match("^(%a+):") or ""] then
 			return true
 		end
 	end
@@ -1511,6 +1854,21 @@ local function dump()
 	end
 	log("max Motor6D.Transform angle across NPCs (deg)=" .. string.format("%.1f", maxAng),
 		maxAng < 1 and "-> animations do not drive Transform here; Pose/Twitch checks are blind" or "")
+	log("event=" .. tostring(eventName), "lightsOut=" .. tostring(LocalPlayer:GetAttribute("LightsOut")),
+		"phase=" .. tostring(LocalPlayer:GetAttribute("Phase")), "parasiteHost=" .. (parasite and parasite.model and parasite.model.Name or "-"))
+	local dcar = currentCar(Workspace.CurrentCamera)
+	log("current car:", dcar and dcar:GetFullName() or "none")
+	if dcar then
+		local pf = dcar:FindFirstChild("Passengers")
+		for _, p in ipairs(pf and pf:GetChildren() or {}) do
+			log("  passenger", p.Name, attrText(p) or "-")
+		end
+	end
+	local nEv = 0
+	for model, kind in pairs(eventModels) do
+		nEv = nEv + 1
+		log("event creature", kind, model:GetFullName(), attrText(model) or "-")
+	end
 	for model, list in pairs(crowdInfo) do
 		if model.Parent and #list > 0 then
 			local names = {}
@@ -1741,9 +2099,59 @@ task.spawn(function()
 	end
 end)
 
+task.spawn(function()
+	local remotes = ReplicatedStorage:WaitForChild(CONFIG.RemotesName, 15)
+	if not remotes or not state.alive then
+		return
+	end
+	local function hook(name, fn)
+		local r = remotes:WaitForChild(name, 10)
+		if r and r:IsA("RemoteEvent") and state.alive then
+			track(r.OnClientEvent:Connect(fn))
+		else
+			log("remote missing or not a RemoteEvent:", name)
+		end
+	end
+	-- EventFX(name): SixSeven / Crowded / Empty / Birthday / Clones / NightShift / Frozen / Doppelganger / Mannequins
+	-- / Smoke / Parasite / Flashlight / UpsideDown / NoShoot / Secret / Off   (names from the decompiled Client script)
+	hook("EventFX", function(name)
+		eventName = (name ~= "Off") and tostring(name) or nil
+		log("event:", tostring(name))
+	end)
+	-- Parasite("Hop", fromPart, toPart, midPart, duration, alpha): toPart.Parent is the body it lands in
+	hook("Parasite", function(kind, _, to, _, dur)
+		if kind == "Hop" and typeof(to) == "Instance" then
+			local host = to:FindFirstAncestorOfClass("Model")
+			if host then
+				parasite = { model = host, at = os.clock(), readyAt = os.clock() + (tonumber(dur) or 0.8) + 0.15 }
+			end
+		elseif kind == "Die" or kind == "Off" then
+			parasite = nil
+		end
+	end)
+	hook("WagonReset", function()
+		table.clear(baselines)
+		table.clear(preDark)
+		darkFrozen = false
+		parasite = nil
+		resetRunState()
+	end)
+	-- Ending(table): Missed = the AnomalyInfo Id of the one you missed
+	hook("Ending", function(data)
+		if type(data) ~= "table" then
+			return
+		end
+		local info = data.Missed and anomalyById[data.Missed]
+		log("ENDING", tostring(data.Type), "correct=" .. tostring(data.Correct), "wrong=" .. tostring(data.Wrong),
+			"missed=" .. tostring(data.Missed or "none"), info and info.Name or "", info and info.Category or "")
+	end)
+end)
 track(LocalPlayer:GetAttributeChangedSignal("Phase"):Connect(resetRunState))
 track(LocalPlayer:GetAttributeChangedSignal("InRun"):Connect(function()
 	table.clear(baselines)
+	table.clear(preDark)
+	darkFrozen = false
+	eventName, parasite = nil, nil
 	resetRunState()
 end))
 
