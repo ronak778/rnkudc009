@@ -1,7 +1,8 @@
 --[[
-  UNDOCALLS HUB v2 - FIND THE ANOMALY
-  Massive UI, Live Console, Exact Anomaly ESP, Auto-Shoot.
-  FIXED: Forced UI to PlayerGui (No gethui bugs).
+  UNDOCALLS HUB v4 - FIND THE ANOMALY
+  Fixed: Dynamically loads ALL anomalies from ReplicatedStorage.AnomalyInfo
+  Fixed: Watcher (2.5s continuous stare)
+  Fixed: Ignores false positives (Whisper/Murmur)
 ]]
 
 local Players = game:GetService("Players")
@@ -16,36 +17,35 @@ local ENV = (getgenv and getgenv()) or _G
 if ENV.__FTA_UNLOAD then pcall(ENV.__FTA_UNLOAD) end
 
 -- ═══════════════════════════════════════════════════
--- ANOMALY DATABASE
+-- DYNAMIC ANOMALY DATABASE (Pulls from Game)
 -- ═══════════════════════════════════════════════════
-local ANOMALY_DATA = {
-    {Id="HeadTurn", Name="Owl Neck", Category="Distorted Limb", Clue="Some necks turn further than they should.", Tip="Heads only turn so far."},
-    {Id="LongNeck", Name="The Stretcher", Category="Distorted Limb", Clue="Watch the gap between collar and head.", Tip="Mind the gap between collar and head."},
-    {Id="Folded", Name="Folded Man", Category="Distorted Limb", Clue="Legs belong on the floor.", Tip="Where are their legs?"},
-    {Id="ArmBend", Name="Backhand", Category="Distorted Limb", Clue="Shoulders only bend one way.", Tip="Shoulders bend one way. Check them."},
-    {Id="Twitch", Name="The Twitcher", Category="Distorted Limb", Clue="Nervous? Or broken?", Tip="Watch for a sudden twitch."},
-    {Id="Watcher", Name="The Watcher", Category="Illogical Motion", Clue="It only moves when you look away.", Tip="Look away. Then look back."},
-    {Id="Mirror", Name="Copycat", Category="Illogical Motion", Clue="Turn your head. Does someone follow?", Tip="Turn your head. Who follows?"},
-    {Id="Teleport", Name="Seat Thief", Category="Supernatural", Clue="Weren't they sitting somewhere else?", Tip="Remember who sat where."},
-    {Id="Hover", Name="Levitator", Category="Supernatural", Clue="Everyone sits on the seat. Almost.", Tip="Look under them."},
-    {Id="LongArm", Name="Long Reach", Category="Distorted Limb", Clue="Count where the fingertips end.", Tip="One arm is longer than it should be."},
-    {Id="Whisper", Name="The Murmur", Category="Supernatural", Clue="Nobody here is talking. Listen anyway.", Tip="Stand still. Listen."},
-    {Id="Pale", Name="Cold Skin", Category="Supernatural", Clue="Some passengers look drained of life.", Tip="Someone looks lifeless."},
-    {Id="Translucent", Name="See-Through", Category="Supernatural", Clue="Can you see the seat through them?", Tip="Look through the passengers."},
-    {Id="BalloonHead", Name="Balloon Head", Category="Distorted Limb", Clue="Heads don't breathe.", Tip="Watch the heads. One swells."},
-    {Id="TallHead", Name="Tall Order", Category="Distorted Limb", Clue="Heads only grow so tall.", Tip="Check how tall the heads are."},
-    {Id="Backwards", Name="Wrong Way Round", Category="Illogical Motion", Clue="Seats face one way.", Tip="Who's facing the wrong way?"},
-    {Id="ThirdArm", Name="Extra Hand", Category="Distorted Limb", Clue="Count the arms.", Tip="Count the arms."},
-    {Id="HeadFollow", Name="Sudden Stare", Category="Illogical Motion", Clue="Every few seconds, a head snaps toward you.", Tip="Watch for a head that snaps."},
-    {Id="Flashlight", Name="Flashlight", Category="Supernatural", Clue="Someone is holding a flashlight.", Tip="Who has the light?"},
-    {Id="LiveFeed", Name="Live Feed", Category="Supernatural", Clue="Look at their screen. You're on it.", Tip="Peek at the phones. Who's filming you?"},
-    {Id="NameNotebook", Name="Familiar Handwriting", Category="Supernatural", Clue="Read what they're writing. It's about you.", Tip="Read what they're writing."},
-}
+local ANOMALY_DATA = {}
 local anomalyById = {}
-for _, a in ipairs(ANOMALY_DATA) do anomalyById[a.Id] = a end
+
+local function loadAnomaliesFromGame()
+    local mod = ReplicatedStorage:FindFirstChild("AnomalyInfo")
+    if mod and mod:IsA("ModuleScript") then
+        local ok, data = pcall(require, mod)
+        if ok and type(data) == "table" then
+            ANOMALY_DATA = data
+            for _, row in ipairs(data) do
+                if type(row) == "table" and type(row.Id) == "string" then
+                    anomalyById[row.Id] = row
+                end
+            end
+            return true
+        end
+    end
+    return false
+end
+
+-- Attempt to load on start
+if not loadAnomaliesFromGame() then
+    print("[Undocalls] Could not load AnomalyInfo yet. Will retry.")
+end
 
 -- ═══════════════════════════════════════════════════
--- CONFIGURATION
+-- CONFIGURATION (STRICT TUNING)
 -- ═══════════════════════════════════════════════════
 local CONFIG = {
     RunsName = "Runs", RemotesName = "Remotes", FireName = "Fire",
@@ -53,9 +53,13 @@ local CONFIG = {
     NotebookName = "Notebook", NotebookInkName = "Ink", NotebookAttr = "NameWrite",
     MarkerReasons = { LiveGui = "LiveFeed", NearEq = "Whisper", NameGui = "NameNotebook" },
     TorsoNames = { "Torso", "UpperTorso" }, LegNames = { "Left Leg", "Right Leg", "LeftUpperLeg", "RightUpperLeg" }, ArmNames = { "Left Arm", "Right Arm" },
-    ArmMaxY = 2.8, HeadMaxXY = 2.2, LegHiddenTransparency = 0.9, LegHiddenTorsoMax = 0.5,
-    HeadTorsoMaxDeg = 110, WaistMaxDeg = 80, HoverDelta = 1.2, FacingDeg = 25, FacingHoldSec = 2,
-    TeleportStuds = 15, TwitchDeg = 25, TwitchWindowSec = 1.5, TwitchCount = 2,
+    
+    -- Physical Thresholds (Strict)
+    ArmMaxY = 2.8, HeadMaxXY = 2.2, LegHiddenTransparency = 0.9, HeadTorsoMaxDeg = 115, 
+    
+    -- Movement Thresholds (Strict)
+    TeleportStuds = 25, TwitchDeg = 45, WatcherTime = 2.5, 
+    
     ScanInterval = 0.2, MaxDistance = 150, MaxHighlights = 20, ShotCooldown = 0.8
 }
 
@@ -68,6 +72,7 @@ local espObjects = {}
 local conns = {}
 local runsFolder, fireRemote, gui
 local logHistory = {}
+local uiBuilt = false
 
 local function logToConsole(msg)
     table.insert(logHistory, 1, os.date("%X") .. " | " .. msg)
@@ -89,7 +94,7 @@ local function maxTransparency(parent, names) local best, bp for i=1,#names do l
 local function maxSizeY(parent, names) local best, bp for i=1,#names do local p=basePart(parent,names[i]) if p and (best==nil or p.Size.Y>best) then best, bp = p.Size.Y, p end end return best, bp end
 local function tagPart(inst) local cur = inst for _=1,4 do if not cur then return nil end if cur:IsA("BasePart") then return cur end cur = cur.Parent end return nil end
 local function ownerNpcOf(inst) local cur = inst.Parent while cur do if models[cur] then return cur end cur = cur.Parent end return nil end
-local function trackerFor(model, now) local tr = trackers[model] if not tr then tr = { firstSeen=now, lastPos=nil, lastTime=now, flags={} } trackers[model]=tr end return tr end
+local function trackerFor(model, now) local tr = trackers[model] if not tr then tr = { firstSeen=now, lastPos=nil, lastTime=now, flags={}, facingSince=nil } trackers[model]=tr end return tr end
 
 -- ═══════════════════════════════════════════════════
 -- DETECTION LOGIC
@@ -108,7 +113,7 @@ end
 
 local function checkPhysical(model, m)
     local hits = {}
-    if m.legT and m.legT >= CONFIG.LegHiddenTransparency and (m.torsoT or 0) < CONFIG.LegHiddenTorsoMax then table.insert(hits, "Folded") end
+    if m.legT and m.legT >= CONFIG.LegHiddenTransparency then table.insert(hits, "Folded") end
     if m.armY and m.armY > CONFIG.ArmMaxY then table.insert(hits, "LongArm") end
     if m.headSize and (m.headSize.X > CONFIG.HeadMaxXY or m.headSize.Y > CONFIG.HeadMaxXY) then 
         if m.headSize.Y > 3.5 then table.insert(hits, "TallHead") else table.insert(hits, "BalloonHead") end
@@ -161,7 +166,9 @@ local function rebuild(now)
     for _, inst in ipairs(CollectionService:GetTagged(CONFIG.TagLiveFeed)) do
         if inst:IsDescendantOf(Workspace) then add(ownerNpcOf(inst) or tagPart(inst) or inst, "LiveFeed", 3) end
     end
-    for inst, reason in pairs(markers) do if inst.Parent then add(ownerNpcOf(inst) or tagPart(inst) or inst, reason, 3) end end
+    for inst, reason in pairs(markers) do 
+        if inst.Parent and reason ~= "Whisper" then add(ownerNpcOf(inst) or tagPart(inst) or inst, reason, 3) end 
+    end
     for nb in pairs(notebooks) do if nb.Parent and nb:GetAttribute(CONFIG.NotebookAttr) then add(ownerNpcOf(nb) or nb, "NameNotebook", 3) end end
 
     for model, hum in pairs(models) do
@@ -169,12 +176,19 @@ local function rebuild(now)
         else
             local m = measure(model)
             local tr = trackerFor(model, now)
+            
             for _, id in ipairs(checkPhysical(model, m)) do add(model, id, 2) end
             for id, untilT in pairs(tr.flags) do if untilT > now then add(model, id, 2) end end
             
+            -- Watcher (2.5s continuous stare)
             if m.head and cam then
                 local dot = m.head.CFrame.LookVector:Dot((cam.CFrame.Position - m.head.Position).Unit)
-                if dot > 0.85 then add(model, "Watcher", 1) end
+                if dot > 0.85 then 
+                    tr.facingSince = tr.facingSince or now
+                    if (now - tr.facingSince) >= CONFIG.WatcherTime then add(model, "Watcher", 3) end
+                else
+                    tr.facingSince = nil
+                end
             end
         end
     end
@@ -194,7 +208,9 @@ end
 local function getBestTarget()
     local best, bestScore = nil, 0
     for subject, e in pairs(current) do
-        if e.score > bestScore and (os.clock() - e.since) > 1.5 then best, bestScore = e, e.score end
+        if e.score >= 3 and (os.clock() - e.since) > 1.5 then
+            if e.score > bestScore then best, bestScore = e, e.score end
+        end
     end
     return best
 end
@@ -229,6 +245,7 @@ local function syncEsp()
             local txt = Instance.new("TextLabel"); txt.Size = UDim2.fromScale(1,1); txt.BackgroundTransparency = 1; txt.TextColor3 = Color3.fromRGB(255, 100, 100); txt.TextStrokeTransparency = 0; txt.Font = Enum.Font.GothamBold; txt.TextSize = 14; txt.Parent = bb
             espObjects[subject] = { Highlight = hl, Billboard = bb, Text = txt }
         end
+        
         local obj = espObjects[subject]
         local reasonStrings = {}
         for id, _ in pairs(e.reasons) do
@@ -240,22 +257,17 @@ local function syncEsp()
 end
 
 -- ═══════════════════════════════════════════════════
--- UI (UNDOCALLS HUB) - FORCED PLAYER GUI
+-- UI (UNDOCALLS HUB)
 -- ═══════════════════════════════════════════════════
 local function buildUi()
-    local pg = LocalPlayer:WaitForChild("PlayerGui")
+    if uiBuilt then return end
+    uiBuilt = true
     
-    -- Clean up old versions
+    local pg = LocalPlayer:WaitForChild("PlayerGui")
     local old = pg:FindFirstChild("UndocallsHub")
     if old then old:Destroy() end
 
-    gui = Instance.new("ScreenGui")
-    gui.Name = "UndocallsHub"
-    gui.ResetOnSpawn = false
-    gui.DisplayOrder = 999999
-    gui.Parent = pg -- FORCED TO PLAYER GUI
-    
-    print("[Undocalls] UI Parented to:", gui.Parent)
+    gui = Instance.new("ScreenGui"); gui.Name = "UndocallsHub"; gui.ResetOnSpawn = false; gui.DisplayOrder = 999999; gui.Parent = pg
 
     local main = Instance.new("Frame"); main.Size = UDim2.fromOffset(450, 320); main.Position = UDim2.new(0.5, -225, 0.5, -160); main.BackgroundColor3 = Color3.fromRGB(20, 20, 25); main.Parent = gui
     Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
@@ -268,7 +280,7 @@ local function buildUi()
     local content = Instance.new("Frame"); content.Size = UDim2.new(1, -120, 1, 0); content.Position = UDim2.fromOffset(120, 0); content.BackgroundTransparency = 1; content.Parent = main
 
     local pageMain = Instance.new("Frame"); pageMain.Size = UDim2.fromScale(1,1); pageMain.BackgroundTransparency = 1; pageMain.Parent = content
-    local pageAnomalies = Instance.new("ScrollingFrame"); pageAnomalies.Size = UDim2.fromScale(1,1); pageAnomalies.BackgroundTransparency = 1; pageAnomalies.CanvasSize = UDim2.fromOffset(0, #ANOMALY_DATA * 40); pageAnomalies.Parent = content; pageAnomalies.Visible = false
+    local pageAnomalies = Instance.new("ScrollingFrame"); pageAnomalies.Size = UDim2.fromScale(1,1); pageAnomalies.BackgroundTransparency = 1; pageAnomalies.Parent = content; pageAnomalies.Visible = false
     local pageConsole = Instance.new("ScrollingFrame"); pageConsole.Size = UDim2.fromScale(1,1); pageConsole.BackgroundTransparency = 1; pageConsole.Parent = content; pageConsole.Visible = false
 
     local function switch(p)
@@ -292,33 +304,44 @@ local function buildUi()
     Instance.new("UICorner", tShoot).CornerRadius = UDim.new(0,6)
     tShoot.MouseButton1Click:Connect(function() state.autoShoot = not state.autoShoot; tShoot.Text = state.autoShoot and "Shoot (BETA): ON" or "Shoot (BETA): OFF"; tShoot.BackgroundColor3 = state.autoShoot and Color3.fromRGB(0,100,0) or Color3.fromRGB(100,0,0); logToConsole("AutoShoot Toggled: " .. tostring(state.autoShoot)) end)
 
-    for i, a in ipairs(ANOMALY_DATA) do
-        local f = Instance.new("TextLabel"); f.Size = UDim2.new(1, -10, 0, 35); f.Position = UDim2.fromOffset(5, (i-1)*35); f.BackgroundColor3 = Color3.fromRGB(40,40,45); f.Text = a.Name .. " | " .. a.Clue; f.TextColor3 = Color3.new(1,1,1); f.Font = Enum.Font.Gotham; f.TextXAlignment = Enum.TextXAlignment.Left; f.Parent = pageAnomalies
-        Instance.new("UICorner", f).CornerRadius = UDim.new(0, 4)
+    -- Dynamically populate anomalies list
+    local function refreshAnomalyList()
+        for _, child in ipairs(pageAnomalies:GetChildren()) do
+            if child:IsA("TextLabel") then child:Destroy() end
+        end
+        local canvasY = 0
+        for i, a in ipairs(ANOMALY_DATA) do
+            local f = Instance.new("TextLabel"); f.Size = UDim2.new(1, -10, 0, 35); f.Position = UDim2.fromOffset(5, canvasY); f.BackgroundColor3 = Color3.fromRGB(40,40,45); 
+            f.Text = (a.Name or a.Id) .. " | " .. (a.Clue or "No clue"); 
+            f.TextColor3 = Color3.new(1,1,1); f.Font = Enum.Font.Gotham; f.TextXAlignment = Enum.TextXAlignment.Left; f.Parent = pageAnomalies
+            Instance.new("UICorner", f).CornerRadius = UDim.new(0, 4)
+            canvasY = canvasY + 40
+        end
+        pageAnomalies.CanvasSize = UDim2.fromOffset(0, canvasY + 10)
     end
+    refreshAnomalyList()
+    
+    -- In case anomalies load after UI is built
+    task.spawn(function()
+        task.wait(2)
+        if loadAnomaliesFromGame() then refreshAnomalyList() end
+    end)
 
     local consoleText = Instance.new("TextLabel"); consoleText.Size = UDim2.fromScale(1,1); consoleText.BackgroundTransparency = 1; consoleText.TextColor3 = Color3.fromRGB(0, 255, 0); consoleText.Font = Enum.Font.Code; consoleText.TextSize = 12; consoleText.TextXAlignment = Enum.TextXAlignment.Left; consoleText.TextYAlignment = Enum.TextYAlignment.Top; consoleText.Parent = pageConsole
-    ENV.__FTA_UPDATE_CONSOLE = function()
-        consoleText.Text = table.concat(logHistory, "\n")
-    end
+    ENV.__FTA_UPDATE_CONSOLE = function() consoleText.Text = table.concat(logHistory, "\n") end
 
     local close = Instance.new("TextButton"); close.Size = UDim2.fromOffset(25, 25); close.Position = UDim2.new(1, -30, 0, 5); close.BackgroundTransparency = 1; close.Text = "X"; close.TextColor3 = Color3.new(1,1,1); close.Parent = main
     close.MouseButton1Click:Connect(function() gui.Enabled = false end)
     
-    -- Make Draggable
     local dragging, dragInput, dragStart, startPos
     main.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true; dragStart = input.Position; startPos = main.Position
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then dragging = false end
-            end)
+            input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
         end
     end)
     main.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-            dragInput = input
-        end
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
     end)
     UserInputService.InputChanged:Connect(function(input)
         if input == dragInput and dragging then
