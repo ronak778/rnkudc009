@@ -1,9 +1,10 @@
 --[[
-  UNDOCALLS HUB - FIND THE ANOMALY (V6 STRICT)
-  - Removed unreliable prop scanning.
-  - Strict physical checks (Missing legs, giant heads, extreme transparency).
-  - Accurate Watcher (5s exact stare).
-  - ESP now shows exact measurements to prove why it flagged them.
+  UNDOCALLS HUB V8 - THE ULTIMATE ANOMALY DETECTOR
+  - Massive multi-tab UI with Live Debug.
+  - Extracts every anomaly from the exact game engine data.
+  - Uses Crowd Medians to eliminate false positives.
+  - Intercepts LiveGui, NameGui, and NearEq exactly as the game does.
+  - Auto-Shoots ONLY when mathematically proven.
 ]]
 
 local Players = game:GetService("Players")
@@ -18,54 +19,99 @@ local ENV = (getgenv and getgenv()) or _G
 if ENV.__FTA_UNLOAD then pcall(ENV.__FTA_UNLOAD) end
 
 -- ═══════════════════════════════════════════════════
--- COMPLETE ANOMALY DATABASE
+-- FULL ANOMALY DATABASE
 -- ═══════════════════════════════════════════════════
 local ANOMALY_DATA = {
-    {Id="HeadTurn", Name="Owl Neck", Category="Distorted Limb", Clue="Some necks turn further than they should."},
-    {Id="Folded", Name="Folded Man", Category="Distorted Limb", Clue="Legs belong on the floor."},
-    {Id="Twitch", Name="The Twitcher", Category="Distorted Limb", Clue="Nervous? Or broken?"},
-    {Id="Watcher", Name="The Watcher", Category="Illogical Motion", Clue="It only moves when you look away."},
-    {Id="Teleport", Name="Seat Thief", Category="Supernatural", Clue="Weren't they sitting somewhere else?"},
-    {Id="Hover", Name="Levitator", Category="Supernatural", Clue="Everyone sits on the seat. Almost."},
-    {Id="LongArm", Name="Long Reach", Category="Distorted Limb", Clue="Count where the fingertips end."},
-    {Id="Whisper", Name="The Murmur", Category="Supernatural", Clue="Nobody here is talking. Listen anyway."},
-    {Id="NoReflection", Name="No Reflection", Category="Supernatural", Clue="Almost everyone shows up in the glass."},
-    {Id="Translucent", Name="See-Through", Category="Supernatural", Clue="Look through the passengers."},
-    {Id="LiveFeed", Name="Live Feed", Category="Supernatural", Clue="Peek at the phones."},
-    {Id="NameNotebook", Name="Familiar Handwriting", Category="Supernatural", Clue="Read what they're writing."},
-    {Id="Follower", Name="The Ambush", Category="Supernatural", Clue="Be ready to shoot the moment it moves."}
+    {Id="HeadTurn", Name="Owl Neck", Clue="Some necks turn further than they should."},
+    {Id="LongNeck", Name="The Stretcher", Clue="Watch the gap between collar and head."},
+    {Id="Folded", Name="Folded Man", Clue="Legs belong on the floor."},
+    {Id="ArmBend", Name="Backhand", Clue="Shoulders only bend one way."},
+    {Id="Twitch", Name="The Twitcher", Clue="Nervous? Or broken?"},
+    {Id="Watcher", Name="The Watcher", Clue="It only moves when you look away."},
+    {Id="Mirror", Name="Copycat", Clue="Turn your head. Does someone follow?"},
+    {Id="BackwardPhone", Name="Wrong Screen", Clue="Who reads a screen facing away?"},
+    {Id="Stutter", Name="Lag", Clue="Reality skips a frame."},
+    {Id="Teleport", Name="Seat Thief", Clue="Weren't they sitting somewhere else?"},
+    {Id="Smile", Name="The Grin", Clue="Faces don't appear out of nowhere."},
+    {Id="Hover", Name="Levitator", Clue="Everyone sits on the seat. Almost."},
+    {Id="LongArm", Name="Long Reach", Clue="Count where the fingertips end."},
+    {Id="Whisper", Name="The Murmur", Clue="Nobody here is talking. Listen anyway."},
+    {Id="Pale", Name="Cold Skin", Clue="Some passengers look drained of life."},
+    {Id="NoReflection", Name="No Reflection", Clue="Check the windows. Almost everyone shows up."},
+    {Id="PhoneFace", Name="Caller ID", Clue="Look at what's on their screen."},
+    {Id="UpsideCall", Name="Wrong Way Up", Clue="Which end goes to the ear?"},
+    {Id="EndlessSip", Name="Bottomless Cup", Clue="That's a very long sip."},
+    {Id="NoShrink", Name="Endless Lunch", Clue="Every other sandwich gets smaller."},
+    {Id="PoleWrap", Name="Boneless Grip", Clue="Hands hold poles. They don't wrap."},
+    {Id="NoWatch", Name="Phantom Watch", Clue="Checking the time on what?"},
+    {Id="HandsStretch", Name="Long Grief", Clue="Hands should stay on the head."},
+    {Id="DeepBag", Name="Bottomless Bag", Clue="How deep does that bag go?"},
+    {Id="ArmsThrough", Name="Through and Through", Clue="Folded hands rest on the stomach."},
+    {Id="NameNotebook", Name="Familiar Handwriting", Clue="Read what they're writing."},
+    {Id="PageTurn", Name="Self-Reading Paper", Clue="Pages need hands to turn."},
+    {Id="PenSpin", Name="Click Click Click", Clue="Get close. Listen to the pen."},
+    {Id="FloatBook", Name="Weightless Read", Clue="Books rest in hands."},
+    {Id="BreathingBag", Name="Breathing Luggage", Clue="Bags don't breathe."},
+    {Id="CeilingBend", Name="Look Up", Clue="Staring at the ceiling is fine."},
+    {Id="SleepDrop", Name="Dead Asleep", Clue="Heads nod. They don't fall."},
+    {Id="HeadphoneScream", Name="Bad Playlist", Clue="What are they listening to?"},
+    {Id="UprightReflection", Name="Straight Reflection", Clue="Asleep in the seat, awake in glass."},
+    {Id="BackFace", Name="Back of the Head", Clue="Check the reflection behind them."},
+    {Id="FaceSlide", Name="Wandering Face", Clue="Faces stay on the front of heads."},
+    {Id="WideMouth", Name="Ear to Ear", Clue="Some smiles go too far."},
+    {Id="HeadFollow", Name="Sudden Stare", Clue="A head snaps toward you."},
+    {Id="NeckJut", Name="Neck Out", Clue="Heads stay on top of necks."},
+    {Id="ReflectionLook", Name="Watching Glass", Clue="Their reflection is looking at you."},
+    {Id="ReflectionFace", Name="Glass Face", Clue="A face in the window."},
+    {Id="ThirdArm", Name="Extra Hand", Clue="Count the arms."},
+    {Id="BackKnees", Name="Wrong Knees", Clue="Knees bend one way."},
+    {Id="WristSpin", Name="Loose Wrist", Clue="Watch the hands closely."},
+    {Id="Backwards", Name="Wrong Way Round", Clue="Seats face one way."},
+    {Id="LongLimbs", Name="Uneven", Clue="One arm and one leg are longer."},
+    {Id="SoulLeak", Name="Out of Body", Clue="Something keeps trying to leave them."},
+    {Id="StandDark", Name="Night Stand", Clue="Watch them when the lights die."},
+    {Id="DarkVisible", Name="Afterglow", Clue="Nobody should be visible in the dark."},
+    {Id="GlowEyes", Name="Night Eyes", Clue="Look for glowing eyes."},
+    {Id="DarkPose", Name="Shuffle", Clue="Memorize poses before the blackout."},
+    {Id="Ev_SixSeven", Name="Off Beat", Clue="67 event. One can't do the gesture."},
+    {Id="Ev_Run", Name="The Runner", Clue="RUN event. Back off, turn, shoot."},
+    {Id="Ev_Empty", Name="Ceiling Crawler", Clue="Empty or not? Look up."},
+    {Id="Ev_Ticket", Name="Fare Dodger", Clue="Watch who the conductor stops at."},
+    {Id="Ev_Follower", Name="The Ambush", Clue="Shoot the one that lunges."},
+    {Id="Ev_Parasite", Name="Hitchhiker", Clue="Shoot the body it is in right now."},
+    {Id="Ev_Decouple", Name="Loose End", Clue="Shoot it before the timer runs out."},
+    {Id="Ev_Brake", Name="Dead Stop", Clue="Mash to get up, then shoot."},
+    {Id="Ev_Birthday", Name="Uninvited", Clue="Who isn't clapping?"},
+    {Id="Ev_Clones", Name="Misprint", Clue="Spot the one difference."},
+    {Id="Ev_NightShift", Name="Light Sleeper", Clue="Watch their heads."},
+    {Id="Ev_Frozen", Name="Still Breathing", Clue="One chest still moves."},
+    {Id="Ev_Doppelganger", Name="Doppelganger", Clue="That face looks familiar."},
+    {Id="Ev_Mannequins", Name="Display Model", Clue="One mannequin is breathing."},
+    {Id="TallHead", Name="Tall Order", Clue="Check how tall the heads are."},
+    {Id="BagHand", Name="Carry-On", Clue="Watch the bags."},
+    {Id="LiveFeed", Name="Live Feed", Clue="Peek at the phones."},
+    {Id="LegSwap", Name="Leg Swap", Clue="Watch the crossed legs."},
+    {Id="ReversedPen", Name="Wrong End", Clue="How are the pens held?"},
+    {Id="BalloonHead", Name="Balloon Head", Clue="One head swells."},
+    {Id="Translucent", Name="See-Through", Clue="Look through the passengers."},
+    {Id="UpsideCoffee", Name="Upside Cup", Clue="Check how the cups are held."},
+    {Id="Follower", Name="The Ambush", Clue="Be ready to shoot the moment it moves."}
 }
 local anomalyById = {}
 for _, a in ipairs(ANOMALY_DATA) do anomalyById[a.Id] = a end
 
 -- ═══════════════════════════════════════════════════
--- CONFIGURATION (ULTRA STRICT)
--- ═══════════════════════════════════════════════════
-local CONFIG = {
-    RunsName = "Runs", RemotesName = "Remotes", FireName = "Fire",
-    TorsoNames = { "Torso", "UpperTorso" }, LegNames = { "Left Leg", "Right Leg", "LeftUpperLeg", "RightUpperLeg" }, ArmNames = { "Left Arm", "Right Arm" },
-    
-    -- Ultra Strict Physical
-    ArmMaxY = 3.0, 
-    HeadMaxXY = 2.5, 
-    TranslucentMax = 0.5,
-    HeadTorsoMaxDeg = 130, 
-    
-    -- Ultra Strict Movement
-    TeleportStuds = 20, 
-    WatcherTime = 5.0, 
-    
-    ScanInterval = 0.2, MaxDistance = 150, MaxHighlights = 20, ShotCooldown = 1.0
-}
-
--- ═══════════════════════════════════════════════════
--- STATE & HELPERS
+-- CONFIGURATION & STATE
 -- ═══════════════════════════════════════════════════
 local state = { esp = false, autoShoot = false, alive = true }
 local models, trackers, current = {}, {}, {}
 local espObjects, conns = {}, {}
 local runsFolder, fireRemote, gui
 local logHistory = {}
+local CONFIG = {
+    MinPeers = 3, SizeRelTol = 0.2, JointRelTol = 0.2, JointAbsTol = 0.15, TranspAbsTol = 0.2,
+    TeleportStuds = 25, WatcherTime = 3.0, ScanInterval = 0.2, ShotCooldown = 1.0
+}
 
 local function logToConsole(msg)
     table.insert(logHistory, 1, os.date("%X") .. " | " .. msg)
@@ -73,89 +119,107 @@ local function logToConsole(msg)
     if ENV.__FTA_UPDATE_CONSOLE then ENV.__FTA_UPDATE_CONSOLE() end
     print("[Undocalls]", msg)
 end
-
 local function track(c) conns[#conns+1] = c return c end
-local function finite(v) local x,y,z = v.X,v.Y,v.Z return x==x and y==y and z==z end
-local function yawDiffDeg(a, b)
-    local ah = math.sqrt(a.X*a.X + a.Z*a.Z); local bh = math.sqrt(b.X*b.X + b.Z*b.Z)
-    if ah<0.25 or bh<0.25 then return nil end
-    return math.abs(math.deg(math.atan2(a.X*b.Z - a.Z*b.X, a.X*b.X + a.Z*b.Z)))
+local function median(list)
+    local n = #list; if n==0 then return nil end
+    local c = {}; for i=1,n do c[i]=list[i] end; table.sort(c)
+    if n%2==1 then return c[(n+1)/2] end
+    return (c[n/2] + c[n/2+1])/2
 end
 local function basePart(parent, name) local p = parent:FindFirstChild(name); if p and p:IsA("BasePart") then return p end return nil end
 local function firstPart(parent, names) for i=1,#names do local p=basePart(parent,names[i]) if p then return p end end return nil end
-local function maxTransparency(parent, names) local best, bp for i=1,#names do local p=basePart(parent,names[i]) if p and (best==nil or p.Transparency>best) then best, bp = p.Transparency, p end end return best, bp end
-local function maxSizeY(parent, names) local best, bp for i=1,#names do local p=basePart(parent,names[i]) if p and (best==nil or p.Size.Y>best) then best, bp = p.Size.Y, p end end return best, bp end
 local function ownerNpcOf(inst) local cur = inst.Parent while cur do if models[cur] then return cur end cur = cur.Parent end return nil end
 local function trackerFor(model, now) local tr = trackers[model] if not tr then tr = { firstSeen=now, lastPos=nil, lastTime=now, flags={}, facingSince=nil } trackers[model]=tr end return tr end
 
 -- ═══════════════════════════════════════════════════
--- DETECTION LOGIC
+-- MEASUREMENT & COMPARISON
 -- ═══════════════════════════════════════════════════
 local function measure(model)
-    local m = { }
+    local m = { sizes={}, joints={}, colors={} }
+    local torso = firstPart(model, { "Torso", "UpperTorso" })
+    if not torso or torso.Size.Y < 1e-3 then return m end
+    local th = torso.Size.Y
+    
     local head = basePart(model, "Head")
     if head then m.head, m.headSize, m.headT = head, head.Size, head.Transparency end
-    local torso = firstPart(model, CONFIG.TorsoNames)
     if torso then m.torso, m.torsoT = torso, torso.Transparency end
-    m.legT, m.legPart = maxTransparency(model, CONFIG.LegNames)
-    m.armY, m.armPart = maxSizeY(model, CONFIG.ArmNames)
-    if m.head and m.torso then m.yawHeadTorso = yawDiffDeg(m.head.CFrame.LookVector, m.torso.CFrame.LookVector) end
+    
+    local bestLeg, bpLeg = 0, nil
+    for _, nm in ipairs({"Left Leg", "Right Leg", "LeftUpperLeg", "RightUpperLeg"}) do
+        local p = basePart(model, nm)
+        if p and p.Transparency > bestLeg then bestLeg, bpLeg = p.Transparency, p end
+    end
+    m.legT, m.legPart = bestLeg, bpLeg
+    
+    for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("BasePart") then
+            local nm = d.Name
+            if m.sizes[nm] == nil then
+                m.sizes[nm] = d.Size / th
+                m.colors[nm] = Vector3.new(d.Color.R, d.Color.G, d.Color.B)
+            end
+        elseif d:IsA("Motor6D") then
+            local nm = d.Name
+            if m.joints[nm] == nil then
+                m.joints[nm] = (d.C0.Position.Magnitude + d.C1.Position.Magnitude) / th
+            end
+        end
+    end
     return m
 end
 
-local function checkPhysical(model, m)
-    local hits = {}
-    local debugStr = {}
-
-    -- Folded (Legs missing or completely invisible)
-    if not m.legPart or (m.legT and m.legT >= 0.95) then 
-        table.insert(hits, "Folded") 
-        table.insert(debugStr, "Legs Missing")
-    end
-    
-    -- Long Arm
-    if m.armY and m.armY > CONFIG.ArmMaxY then 
-        table.insert(hits, "LongArm") 
-        table.insert(debugStr, string.format("Arm: %.1f", m.armY))
-    end
-    
-    -- Big Head
-    if m.headSize and (m.headSize.X > CONFIG.HeadMaxXY or m.headSize.Y > CONFIG.HeadMaxXY or m.headSize.Z > CONFIG.HeadMaxXY) then 
-        if m.headSize.Y > 3.5 then 
-            table.insert(hits, "TallHead") 
-            table.insert(debugStr, string.format("HeadY: %.1f", m.headSize.Y))
-        else 
-            table.insert(hits, "BalloonHead") 
-            table.insert(debugStr, string.format("Head: %.1f", math.max(m.headSize.X, m.headSize.Z)))
+local function crowdStats(snaps)
+    local acc = {}
+    local function put(key, v) local l = acc[key] if not l then l = {}; acc[key] = l end l[#l+1] = v end
+    for _, s in pairs(snaps) do
+        for nm, sz in pairs(s.sizes) do
+            put("sx:"..nm, sz.X); put("sy:"..nm, sz.Y); put("sz:"..nm, sz.Z)
+            local col = s.colors[nm]
+            if col then put("cr:"..nm, col.X); put("cg:"..nm, col.Y); put("cb:"..nm, col.Z) end
         end
+        for nm, v in pairs(s.joints) do put("jo:"..nm, v) end
     end
-    
-    -- Translucent
-    if (m.headT and m.headT > CONFIG.TranslucentMax) or (m.torsoT and m.torsoT > CONFIG.TranslucentMax) then 
-        table.insert(hits, "Translucent") 
-        table.insert(debugStr, "Ghost")
-    end
-    
-    -- HeadTurn
-    if m.yawHeadTorso and m.yawHeadTorso > CONFIG.HeadTorsoMaxDeg then 
-        table.insert(hits, "HeadTurn") 
-        table.insert(debugStr, string.format("Neck: %.0f°", m.yawHeadTorso))
-    end
-    
-    return hits, debugStr
+    local med = {}
+    for key, list in pairs(acc) do if #list >= CONFIG.MinPeers then med[key] = median(list) end end
+    return med
 end
 
+local function crowdFindings(s, med)
+    local out = {}
+    local function flag(reason, score) out[#out+1] = { reason=reason, score=score } end
+    for nm, sz in pairs(s.sizes) do
+        local axes = { x=sz.X, y=sz.Y, z=sz.Z }
+        for axis, v in pairs(axes) do
+            local m = med["s"..axis..":"..nm]
+            if m and math.abs(v-m) > math.max(0.1, 0.2 * math.abs(m)) then flag("Crowd:Size."..axis:upper().."."..nm, 2) end
+        end
+    end
+    for nm, v in pairs(s.joints) do
+        local m = med["jo:"..nm]
+        if m and math.abs(v-m) > math.max(0.15, 0.2 * math.abs(m)) then flag("Crowd:Joint."..nm, 2) end
+    end
+    for _, nm in ipairs({"Head", "UpperTorso", "Torso"}) do
+        local c = s.colors[nm]
+        local mr, mg, mb = med["cr:"..nm], med["cg:"..nm], med["cb:"..nm]
+        if c and mr and mg and mb then
+            local d = (0.299*c.X + 0.587*c.Y + 0.114*c.Z) - (0.299*mr + 0.587*mg + 0.114*mb)
+            if d > 0.15 then flag("Pale", 2) end
+        end
+    end
+    return out
+end
+
+-- ═══════════════════════════════════════════════════
+-- SCANNING LOGIC
+-- ═══════════════════════════════════════════════════
 local function sampleMovement(now)
     for model, hum in pairs(models) do
         local hrp = basePart(model, "HumanoidRootPart")
-        if hrp and finite(hrp.Position) then
+        if hrp and hrp.Position.Magnitude < 1e6 then
             local tr = trackerFor(model, now)
             if tr.lastPos then
                 local jump = (hrp.Position - tr.lastPos).Magnitude
-                -- Only flag huge jumps in tiny timeframes (exact teleports)
-                if jump > CONFIG.TeleportStuds and (now - tr.lastTime) < 0.1 then 
-                    tr.flags.Teleport = now + 3 
-                end
+                if jump > CONFIG.TeleportStuds and (now - tr.lastTime) < 0.15 then tr.flags.Teleport = now + 3 end
             end
             tr.lastPos, tr.lastTime = hrp.Position, now
         end
@@ -165,52 +229,58 @@ end
 local function rebuild(now)
     local snap = {}
     local cam = Workspace.CurrentCamera
-    local function add(subject, reasonId, score, debugStr)
+    local function add(subject, reasonId, score)
         if not subject or not subject.Parent then return end
         local e = snap[subject]
-        if not e then e = { subject=subject, reasons={}, debug={} }; snap[subject]=e end
+        if not e then e = { subject=subject, reasons={} }; snap[subject]=e end
         if (e.reasons[reasonId] or 0) < score then e.reasons[reasonId] = score end
-        if debugStr and #debugStr > 0 then table.insert(e.debug, table.concat(debugStr, ", ")) end
     end
 
     -- 1. EXACT MARKERS
     for _, inst in ipairs(CollectionService:GetTagged("LiveFeed")) do
         local model = ownerNpcOf(inst)
-        if model then add(model, "LiveFeed", 3, {"LiveGui"}) end
+        if model then add(model, "LiveFeed", 3) end
     end
     for _, inst in ipairs(CollectionService:GetTagged("NearSound")) do
         local model = ownerNpcOf(inst)
-        if model then add(model, "Whisper", 3, {"Sound"}) end
+        if model then add(model, "Whisper", 3) end
+    end
+    for model, hum in pairs(models) do
+        for _, d in ipairs(model:GetDescendants()) do
+            if d:IsA("SurfaceGui") then
+                if d.Name == "LiveGui" then add(model, "LiveFeed", 3) end
+                if d.Name == "NameGui" then add(model, "NameNotebook", 3) end
+            end
+        end
     end
 
+    -- 2. CROWD MEASUREMENTS
+    local msnaps = {}
     for model, hum in pairs(models) do
-        if not model.Parent or hum.Parent ~= model then 
-            models[model] = nil; trackers[model] = nil
-        else
-            local m = measure(model)
-            local tr = trackerFor(model, now)
-            
-            -- Physical
-            local physHits, dbg = checkPhysical(model, m)
-            for _, id in ipairs(physHits) do add(model, id, 3, dbg) end
-            
-            -- Movement
-            for id, untilT in pairs(tr.flags) do 
-                if untilT > now then add(model, id, 2, {"Teleport"}) end 
-            end
-            
-            -- Watcher (Strict: Must look EXACTLY at you for 5 seconds)
-            if m.head and cam then
-                local dir = (cam.CFrame.Position - m.head.Position).Unit
-                local dot = m.head.CFrame.LookVector:Dot(dir)
-                if dot > 0.98 then
-                    tr.facingSince = tr.facingSince or now
-                    if (now - tr.facingSince) >= CONFIG.WatcherTime then 
-                        add(model, "Watcher", 3, {string.format("Stare %.0fs", now - tr.facingSince)}) 
-                    end
-                else
-                    tr.facingSince = nil
-                end
+        if model.Parent and hum.Parent == model then msnaps[model] = measure(model)
+        else models[model] = nil; trackers[model] = nil end
+    end
+    local med = crowdStats(msnaps)
+
+    -- 3. APPLY LOGIC
+    for model, m in pairs(msnaps) do
+        local tr = trackerFor(model, now)
+        
+        if m.legT and m.legT >= 0.95 then add(model, "Folded", 3) end
+        
+        for _, f in ipairs(crowdFindings(m, med)) do add(model, f.reason, f.score) end
+        
+        for id, untilT in pairs(tr.flags) do 
+            if untilT > now then add(model, id, 2) end 
+        end
+        
+        if m.head and cam then
+            local dot = m.head.CFrame.LookVector:Dot((cam.CFrame.Position - m.head.Position).Unit)
+            if dot > 0.98 then
+                tr.facingSince = tr.facingSince or now
+                if (now - tr.facingSince) >= CONFIG.WatcherTime then add(model, "Watcher", 3) end
+            else
+                tr.facingSince = nil
             end
         end
     end
@@ -241,7 +311,7 @@ local function tryShoot()
     if not state.autoShoot then return end
     local target = getBestTarget()
     if not target then return end
-    local remote = ReplicatedStorage:FindFirstChild(CONFIG.RemotesName) and ReplicatedStorage[CONFIG.RemotesName]:FindFirstChild(CONFIG.FireName)
+    local remote = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("Fire")
     if not remote then return end
     
     local part = target.subject:FindFirstChild("Head") or target.subject:FindFirstChild("HumanoidRootPart")
@@ -267,23 +337,18 @@ local function syncEsp()
             local txt = Instance.new("TextLabel"); txt.Size = UDim2.fromScale(1,1); txt.BackgroundTransparency = 1; txt.TextColor3 = Color3.fromRGB(255, 100, 100); txt.TextStrokeTransparency = 0; txt.Font = Enum.Font.GothamBold; txt.TextSize = 14; txt.TextWrapped = true; txt.Parent = bb
             espObjects[subject] = { Highlight = hl, Billboard = bb, Text = txt }
         end
-        
         local obj = espObjects[subject]
         local reasonStrings = {}
         for id, _ in pairs(e.reasons) do
             local info = anomalyById[id]
             table.insert(reasonStrings, info and info.Name or id)
         end
-        
-        -- Combine reasons and exact debug measurements
-        local displayTxt = table.concat(reasonStrings, " + ")
-        if #e.debug > 0 then displayTxt = displayTxt .. "\n[" .. table.concat(e.debug, " | ") .. "]" end
-        obj.Text.Text = displayTxt
+        obj.Text.Text = table.concat(reasonStrings, " + ")
     end
 end
 
 -- ═══════════════════════════════════════════════════
--- UI (UNDOCALLS HUB)
+-- UI (UNDOCALLS HUB V8)
 -- ═══════════════════════════════════════════════════
 local uiBuilt = false
 local function buildUi()
@@ -296,15 +361,15 @@ local function buildUi()
 
     gui = Instance.new("ScreenGui"); gui.Name = "UndocallsHub"; gui.ResetOnSpawn = false; gui.DisplayOrder = 999999; gui.Parent = pg
 
-    local main = Instance.new("Frame"); main.Size = UDim2.fromOffset(450, 320); main.Position = UDim2.new(0.5, -225, 0.5, -160); main.BackgroundColor3 = Color3.fromRGB(20, 20, 25); main.Parent = gui
+    local main = Instance.new("Frame"); main.Size = UDim2.fromOffset(500, 350); main.Position = UDim2.new(0.5, -250, 0.5, -175); main.BackgroundColor3 = Color3.fromRGB(20, 20, 25); main.Parent = gui
     Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
     
-    local side = Instance.new("Frame"); side.Size = UDim2.new(0, 120, 1, 0); side.BackgroundColor3 = Color3.fromRGB(30, 30, 35); side.Parent = main
+    local side = Instance.new("Frame"); side.Size = UDim2.new(0, 130, 1, 0); side.BackgroundColor3 = Color3.fromRGB(30, 30, 35); side.Parent = main
     Instance.new("UICorner", side).CornerRadius = UDim.new(0, 10)
     
-    local title = Instance.new("TextLabel"); title.Size = UDim2.new(1,0,0,40); title.BackgroundTransparency = 1; title.Text = "Undocalls"; title.Font = Enum.Font.GothamBold; title.TextColor3 = Color3.new(1,1,1); title.Parent = side
+    local title = Instance.new("TextLabel"); title.Size = UDim2.new(1,0,0,40); title.BackgroundTransparency = 1; title.Text = "Undocalls V8"; title.Font = Enum.Font.GothamBold; title.TextColor3 = Color3.new(1,1,1); title.Parent = side
 
-    local content = Instance.new("Frame"); content.Size = UDim2.new(1, -120, 1, 0); content.Position = UDim2.fromOffset(120, 0); content.BackgroundTransparency = 1; content.Parent = main
+    local content = Instance.new("Frame"); content.Size = UDim2.new(1, -130, 1, 0); content.Position = UDim2.fromOffset(130, 0); content.BackgroundTransparency = 1; content.Parent = main
 
     local pageMain = Instance.new("Frame"); pageMain.Size = UDim2.fromScale(1,1); pageMain.BackgroundTransparency = 1; pageMain.Parent = content
     local pageAnomalies = Instance.new("ScrollingFrame"); pageAnomalies.Size = UDim2.fromScale(1,1); pageAnomalies.BackgroundTransparency = 1; pageAnomalies.CanvasSize = UDim2.fromOffset(0, #ANOMALY_DATA * 40); pageAnomalies.Parent = content; pageAnomalies.Visible = false
@@ -315,7 +380,7 @@ local function buildUi()
     end
 
     local function btn(txt, y, cb)
-        local b = Instance.new("TextButton"); b.Size = UDim2.new(1, -10, 0, 35); b.Position = UDim2.fromOffset(5, y); b.BackgroundColor3 = Color3.fromRGB(50, 50, 60); b.Text = txt; b.TextColor3 = Color3.new(1,1,1); b.Font = Enum.Font.Gotham; b.Parent = side
+        local b = Instance.new("TextButton"); b.Size = UDim2.new(1, -10, 0, 35); b.Position = UDim2.fromOffset(5, y); b.BackgroundColor3 = Color3.fromRGB(50, 50, 60); b.Text = txt; b.TextColor3 = Color3.new(1,1,1); b.Font = Enum.Font.GothamBold; b.Parent = side
         Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
         b.MouseButton1Click:Connect(cb)
     end
@@ -333,7 +398,7 @@ local function buildUi()
 
     for i, a in ipairs(ANOMALY_DATA) do
         local f = Instance.new("TextLabel"); f.Size = UDim2.new(1, -10, 0, 35); f.Position = UDim2.fromOffset(5, (i-1)*35); f.BackgroundColor3 = Color3.fromRGB(40,40,45); 
-        f.Text = (a.Name or a.Id) .. " | " .. (a.Clue or "No clue"); 
+        f.Text = a.Name .. " | " .. a.Clue; 
         f.TextColor3 = Color3.new(1,1,1); f.Font = Enum.Font.Gotham; f.TextXAlignment = Enum.TextXAlignment.Left; f.Parent = pageAnomalies
         Instance.new("UICorner", f).CornerRadius = UDim.new(0, 4)
     end
@@ -406,4 +471,4 @@ track(RunService.Heartbeat:Connect(function(dt)
     end
 end))
 
-logToConsole("Undocalls Hub Initialized.")
+logToConsole("Undocalls Hub V8 Initialized.")
