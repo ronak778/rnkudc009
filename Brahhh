@@ -1,11 +1,11 @@
 --[[
   UNDOCALLS HUB V4 - FIND THE ANOMALY
+  - Persistent Key System (Saves key so you only enter it once)
   - Three categories: Main, Anomalies, Misc
   - Main: Auto-Scan, Find Anomaly (ESP)
   - Anomalies: Full list of clues
   - Misc: FPS Boost, Anti-Kick
   - Beautiful, smooth red UI
-  - Custom Key System: UNDC-9KX7-QP42-MZ85-LT63
 ]]
 
 local Players = game:GetService("Players")
@@ -23,9 +23,21 @@ local ENV = (getgenv and getgenv()) or _G
 if ENV.__FTA_UNLOAD then pcall(ENV.__FTA_UNLOAD) end
 
 -- ═══════════════════════════════════════════════════
--- KEY SYSTEM CONFIG
+-- PERSISTENT KEY SYSTEM CONFIG
 -- ═══════════════════════════════════════════════════
 local VALID_KEY = "UNDC-9KX7-QP42-MZ85-LT63"
+local KEY_FILE = "undocalls_v4_key.txt"
+local keyVerified = false
+
+-- Check if key is already saved
+pcall(function()
+    if isfile(KEY_FILE) then
+        local savedKey = readfile(KEY_FILE)
+        if savedKey == VALID_KEY then
+            keyVerified = true
+        end
+    end
+end)
 
 -- ═══════════════════════════════════════════════════
 -- STATE
@@ -39,7 +51,6 @@ local lastShot = 0
 local function track(c) conns[#conns + 1] = c; return c end
 local function basePart(parent, name) local p = parent:FindFirstChild(name); return (p and p:IsA("BasePart")) and p or nil end
 local function ownerNpcOf(inst) local cur = inst.Parent while cur do if models[cur] then return cur end cur = cur.Parent end return nil end
-local function canShoot() local p = LocalPlayer return p:GetAttribute("InRun") == true and p:GetAttribute("Phase") == "Watching" and not p:GetAttribute("Down") and not p:GetAttribute("Reloading") end
 
 -- ═══════════════════════════════════════════════════
 -- DETECTION LOGIC
@@ -54,17 +65,14 @@ local function rebuild(now)
         if score > e.score then e.score = score end
     end
 
-    -- Direct tags
     for _, inst in ipairs(CollectionService:GetTagged("LiveFeed")) do add(ownerNpcOf(inst) or inst, "LiveFeed", 3) end
     for _, inst in ipairs(CollectionService:GetTagged("NearSound")) do add(ownerNpcOf(inst) or inst, "Whisper", 3) end
 
-    -- 3D model scan
     for model, hum in pairs(models) do
         if not model.Parent or hum.Parent ~= model then
             models[model] = nil; trackers[model] = nil
         else
             local head = basePart(model, "Head")
-            local torso = basePart(model, "Torso") or basePart(model, "UpperTorso")
             local leftLeg = basePart(model, "Left Leg") or basePart(model, "LeftUpperLeg")
             local rightLeg = basePart(model, "Right Leg") or basePart(model, "RightUpperLeg")
 
@@ -75,7 +83,6 @@ local function rebuild(now)
                 if head.Transparency > 0.4 then add(model, "Translucent", 3) end
             end
             
-            -- Watcher check
             local tr = trackers[model] or { stareTime = 0 }
             trackers[model] = tr
             local cam = Workspace.CurrentCamera
@@ -89,7 +96,6 @@ local function rebuild(now)
                 end
             end
             
-            -- Scanner Result
             if scanResult[model] == "Detected" then add(model, "Scanner Hit", 4) end
         end
     end
@@ -213,40 +219,11 @@ local ANOMALY_LIST = {
     {Name="Upside Cup", Clue="Check how the cups are held."},
 }
 
-local function buildUi()
+local function buildMainUI()
     local pg = LocalPlayer:WaitForChild("PlayerGui")
     local old = pg:FindFirstChild("UndocallsHub"); if old then old:Destroy() end
     gui = Instance.new("ScreenGui"); gui.Name = "UndocallsHub"; gui.ResetOnSpawn = false; gui.DisplayOrder = 999999; gui.Parent = pg
 
-    -- KEY UI
-    local keyFrame = Instance.new("Frame"); keyFrame.Size = UDim2.fromOffset(400, 220); keyFrame.Position = UDim2.new(0.5, -200, 0.5, -110); keyFrame.BackgroundColor3 = THEME.BG; keyFrame.Parent = gui
-    Instance.new("UICorner", keyFrame).CornerRadius = UDim.new(0, 12)
-    local kStroke = Instance.new("UIStroke", keyFrame); kStroke.Color = THEME.Red; kStroke.Thickness = 2
-
-    local kImg = Instance.new("ImageLabel"); kImg.Size = UDim2.fromOffset(60, 60); kImg.Position = UDim2.new(0.5, -30, 0, 20); kImg.BackgroundTransparency = 1; kImg.Image = HEADER_IMAGE; kImg.Parent = keyFrame
-    Instance.new("UICorner", kImg).CornerRadius = UDim.new(1, 0)
-
-    local kTitle = Instance.new("TextLabel"); kTitle.Size = UDim2.new(1, 0, 0, 30); kTitle.Position = UDim2.new(0, 0, 0, 85); kTitle.BackgroundTransparency = 1; kTitle.Text = "UNDOCALLS KEY SYSTEM"; kTitle.Font = Enum.Font.GothamBold; kTitle.TextSize = 16; kTitle.TextColor3 = THEME.Text; kTitle.Parent = keyFrame
-
-    local kBox = Instance.new("TextBox"); kBox.Size = UDim2.new(0.8, 0, 0, 38); kBox.Position = UDim2.new(0.1, 0, 0, 120); kBox.BackgroundColor3 = THEME.Panel; kBox.Text = ""; kBox.PlaceholderText = "UNDC-XXXX-XXXX..."; kBox.TextColor3 = THEME.Text; kBox.Font = Enum.Font.Gotham; kBox.Parent = keyFrame
-    Instance.new("UICorner", kBox).CornerRadius = UDim.new(0, 6)
-    local kbStroke = Instance.new("UIStroke", kBox); kbStroke.Color = THEME.ToggleOff; kbStroke.Thickness = 1
-
-    local kBtn = Instance.new("TextButton"); kBtn.Size = UDim2.new(0.8, 0, 0, 38); kBtn.Position = UDim2.new(0.1, 0, 0, 170); kBtn.BackgroundColor3 = THEME.Red; kBtn.Text = "Submit"; kBtn.TextColor3 = THEME.Text; kBtn.Font = Enum.Font.GothamBold; kBtn.Parent = keyFrame
-    Instance.new("UICorner", kBtn).CornerRadius = UDim.new(0, 6)
-
-    kBtn.MouseButton1Click:Connect(function()
-        if kBox.Text == VALID_KEY then
-            state.unlocked = true
-            keyFrame:Destroy()
-            pcall(StarterGui.SetCore, StarterGui, "SendNotification", {Title = "Success", Text = "Key Accepted", Duration = 3})
-        else
-            pcall(StarterGui.SetCore, StarterGui, "SendNotification", {Title = "Error", Text = "Invalid Key", Duration = 3})
-            kBox.Text = ""
-        end
-    end)
-
-    -- MAIN PANEL
     local main = Instance.new("Frame"); main.Size = UDim2.fromOffset(520, 340); main.Position = UDim2.new(0.5, -260, 0.5, -170); main.BackgroundColor3 = THEME.BG; main.Parent = gui; main.Visible = false
     Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
     local stroke = Instance.new("UIStroke", main); stroke.Color = THEME.Red; stroke.Thickness = 1.5
@@ -317,11 +294,9 @@ local function buildUi()
         end)
     end
 
-    -- Main Page (Auto Scan & ESP)
     makeToggle("Auto-Scan", 10, function() return state.autoScan end, function(v) state.autoScan = v end, pageMain)
     makeToggle("Find Anomaly (ESP)", 65, function() return state.esp end, function(v) state.esp = v end, pageMain)
 
-    -- Anomalies Page
     local scroller = Instance.new("ScrollingFrame"); scroller.Size = UDim2.new(1, -20, 0, 245); scroller.Position = UDim2.fromOffset(10, 10); scroller.BackgroundColor3 = THEME.Panel; scroller.BorderSizePixel = 0; scroller.CanvasSize = UDim2.fromOffset(0, #ANOMALY_LIST * 30); scroller.ScrollBarThickness = 3; scroller.ScrollBarImageColor3 = THEME.Red; scroller.Parent = pageAnomalies
     Instance.new("UICorner", scroller).CornerRadius = UDim.new(0, 8)
     for i, anom in ipairs(ANOMALY_LIST) do
@@ -329,7 +304,6 @@ local function buildUi()
         local t = Instance.new("TextLabel"); t.Size = UDim2.fromScale(1,1); t.BackgroundTransparency = 1; t.Text = "• " .. anom.Name .. " - " .. anom.Clue; t.TextColor3 = THEME.TextDim; t.Font = Enum.Font.Gotham; t.TextSize = 11; t.TextXAlignment = Enum.TextXAlignment.Left; t.TextTruncate = Enum.TextTruncate.AtEnd; t.Parent = f
     end
 
-    -- Misc Page (FPS & Anti-Kick)
     makeToggle("FPS Boost", 10, function() return state.fpsBoost end, function(v) 
         state.fpsBoost = v
         if v then Lighting.GlobalShadows = false; Lighting.FogEnd = 100000; for _, obj in ipairs(workspace:GetDescendants()) do if obj:IsA("ParticleEmitter") or obj:IsA("Smoke") or obj:IsA("Fire") then obj.Enabled = false end end end 
@@ -346,10 +320,50 @@ local function buildUi()
     UserInputService.InputChanged:Connect(function(input) if input == dragInput and dragging then local delta = input.Position - dragStart; main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y) end end)
 
     espFolder = Instance.new("Folder"); espFolder.Name = "FTA_ESP"; espFolder.Parent = pg
-    
-    LocalPlayer:GetAttributeChangedSignal("InRun"):Connect(function()
-        if LocalPlayer:GetAttribute("InRun") == true and state.unlocked then
+
+    local function checkGameState()
+        if LocalPlayer:GetAttribute("InRun") == true then
             main.Visible = true
+        else
+            main.Visible = false
+            pcall(StarterGui.SetCore, StarterGui, "SendNotification", {Title = "Wait", Text = "Please start the game in the lobby.", Duration = 3})
+        end
+    end
+    checkGameState()
+    LocalPlayer:GetAttributeChangedSignal("InRun"):Connect(checkGameState)
+end
+
+local function buildKeyUI()
+    local pg = LocalPlayer:WaitForChild("PlayerGui")
+    local old = pg:FindFirstChild("UndocallsKey"); if old then old:Destroy() end
+    local keyGui = Instance.new("ScreenGui"); keyGui.Name = "UndocallsKey"; keyGui.ResetOnSpawn = false; keyGui.DisplayOrder = 999999; keyGui.Parent = pg
+
+    local keyFrame = Instance.new("Frame"); keyFrame.Size = UDim2.fromOffset(400, 220); keyFrame.Position = UDim2.new(0.5, -200, 0.5, -110); keyFrame.BackgroundColor3 = THEME.BG; keyFrame.Parent = keyGui
+    Instance.new("UICorner", keyFrame).CornerRadius = UDim.new(0, 12)
+    local kStroke = Instance.new("UIStroke", keyFrame); kStroke.Color = THEME.Red; kStroke.Thickness = 2
+
+    local kImg = Instance.new("ImageLabel"); kImg.Size = UDim2.fromOffset(60, 60); kImg.Position = UDim2.new(0.5, -30, 0, 20); kImg.BackgroundTransparency = 1; kImg.Image = HEADER_IMAGE; kImg.Parent = keyFrame
+    Instance.new("UICorner", kImg).CornerRadius = UDim.new(1, 0)
+
+    local kTitle = Instance.new("TextLabel"); kTitle.Size = UDim2.new(1, 0, 0, 30); kTitle.Position = UDim2.new(0, 0, 0, 85); kTitle.BackgroundTransparency = 1; kTitle.Text = "UNDOCALLS KEY SYSTEM"; kTitle.Font = Enum.Font.GothamBold; kTitle.TextSize = 16; kTitle.TextColor3 = THEME.Text; kTitle.Parent = keyFrame
+
+    local kBox = Instance.new("TextBox"); kBox.Size = UDim2.new(0.8, 0, 0, 38); kBox.Position = UDim2.new(0.1, 0, 0, 120); kBox.BackgroundColor3 = THEME.Panel; kBox.Text = ""; kBox.PlaceholderText = "UNDC-XXXX-XXXX..."; kBox.TextColor3 = THEME.Text; kBox.Font = Enum.Font.Gotham; kBox.Parent = keyFrame
+    Instance.new("UICorner", kBox).CornerRadius = UDim.new(0, 6)
+    local kbStroke = Instance.new("UIStroke", kBox); kbStroke.Color = THEME.ToggleOff; kbStroke.Thickness = 1
+
+    local kBtn = Instance.new("TextButton"); kBtn.Size = UDim2.new(0.8, 0, 0, 38); kBtn.Position = UDim2.new(0.1, 0, 0, 170); kBtn.BackgroundColor3 = THEME.Red; kBtn.Text = "Submit"; kBtn.TextColor3 = THEME.Text; kBtn.Font = Enum.Font.GothamBold; kBtn.Parent = keyFrame
+    Instance.new("UICorner", kBtn).CornerRadius = UDim.new(0, 6)
+
+    kBtn.MouseButton1Click:Connect(function()
+        if kBox.Text == VALID_KEY then
+            state.unlocked = true
+            pcall(function() writefile(KEY_FILE, VALID_KEY) end)
+            keyGui:Destroy()
+            pcall(StarterGui.SetCore, StarterGui, "SendNotification", {Title = "Success", Text = "Key Accepted", Duration = 3})
+            buildMainUI()
+        else
+            pcall(StarterGui.SetCore, StarterGui, "SendNotification", {Title = "Error", Text = "Invalid Key", Duration = 3})
+            kBox.Text = ""
         end
     end)
 end
@@ -370,11 +384,18 @@ function unload()
     for s, o in pairs(espObjects) do pcall(function() o.Highlight:Destroy(); o.Billboard:Destroy() end) end
     if espFolder then pcall(function() espFolder:Destroy() end) end
     if gui then pcall(function() gui:Destroy() end) end
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    if pg then local k = pg:FindFirstChild("UndocallsKey"); if k then k:Destroy() end end
     if ENV.__FTA_UNLOAD == unload then ENV.__FTA_UNLOAD = nil end
 end
 ENV.__FTA_UNLOAD = unload
 
-buildUi()
+if keyVerified then
+    state.unlocked = true
+    buildMainUI()
+else
+    buildKeyUI()
+end
 
 task.spawn(function()
     local runs = Workspace:WaitForChild("Runs", 20)
