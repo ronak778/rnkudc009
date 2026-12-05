@@ -1,9 +1,9 @@
 --[[
-  UNDOCALLS HUB V6 - THREAT LEVEL SYSTEM
-  - Simple, playable detection. No heavy math crashes.
-  - 3 Threat Levels: LOW (Yellow), MODERATE (Orange), HIGH (Red).
-  - Readable ESP text (e.g., "Eating", "No Legs", "Floating").
-  - Full Key System, Discord Button, Auto-Scan, Misc, Anomaly List.
+  UNDOCALLS HUB V7 - ADVANCED THREAT DETECTION
+  - Fixed false positive "Added Parts" by adding a 2s warmup baseline.
+  - Added "Floating" check (RootPart Y offset vs SeatPart).
+  - Added "Soul Leaving" check (Relative upward movement of parts).
+  - Simple, playable detection with HIGH/MODERATE/LOW threat colors.
 ]]
 
 local Players = game:GetService("Players")
@@ -24,7 +24,7 @@ if ENV.__FTA_UNLOAD then pcall(ENV.__FTA_UNLOAD) end
 -- KEY SYSTEM CONFIG
 -- ═══════════════════════════════════════════════════
 local VALID_KEY = "UNDC-9KX7-QP42-MZ85-LT63"
-local KEY_FILE = "undocalls_v6_key.txt"
+local KEY_FILE = "undocalls_v7_key.txt"
 local DISCORD_LINK = "https://discord.gg/AUqu8YvHRw"
 local keyVerified = false
 
@@ -38,11 +38,12 @@ end)
 -- ═══════════════════════════════════════════════════
 -- STATE
 -- ═══════════════════════════════════════════════════
-local state = { esp = false, autoScan = false, alive = true, unlocked = false, fpsBoost = false, antiKick = false }
+local state = { esp = false, autoScan = false, autoShoot = false, alive = true, unlocked = false, fpsBoost = false, antiKick = false }
 local models, trackers, current, espObjects, conns = {}, {}, {}, {}, {}
 local scanResult, scanTried, scanBusy, scannerRemote = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" }), false, nil
 local baselines = setmetatable({}, { __mode = "k" })
 local runsFolder, gui, espFolder
+local lastShot = 0
 
 local function track(c) conns[#conns + 1] = c; return c end
 local function basePart(parent, name) local p = parent:FindFirstChild(name); return (p and p:IsA("BasePart")) and p or nil end
@@ -50,14 +51,22 @@ local function ownerNpcOf(inst) local cur = inst.Parent while cur do if models[c
 local function canShoot() local p = LocalPlayer return p:GetAttribute("InRun") == true and p:GetAttribute("Phase") == "Watching" and not p:GetAttribute("Down") and not p:GetAttribute("Reloading") end
 
 -- ═══════════════════════════════════════════════════
--- SIMPLE DETECTION ENGINE
+-- ADVANCED SIMPLE DETECTION ENGINE
 -- ═══════════════════════════════════════════════════
 local function getSnapshot(model)
     local snap = { parts = {}, count = 0, guis = 0 }
+    local hrp = basePart(model, "HumanoidRootPart")
+    local rootPos = hrp and hrp.Position or Vector3.new(0,0,0)
+
     for _, d in ipairs(model:GetDescendants()) do
         snap.count = snap.count + 1
         if d:IsA("BasePart") then
-            snap.parts[d] = { size = d.Size, color = d.Color, transp = d.Transparency }
+            snap.parts[d] = { 
+                size = d.Size, 
+                color = d.Color, 
+                transp = d.Transparency,
+                relPos = d.Position - rootPos
+            }
         elseif d:IsA("SurfaceGui") or d:IsA("BillboardGui") then
             snap.guis = snap.guis + 1
         end
@@ -75,8 +84,11 @@ local function rebuild(now)
         if level > e.level then e.level = level end
     end
 
+    -- Exact Tags
     for _, inst in ipairs(CollectionService:GetTagged("LiveFeed")) do add(ownerNpcOf(inst) or inst, "Live Camera", 3) end
     for _, inst in ipairs(CollectionService:GetTagged("NearSound")) do add(ownerNpcOf(inst) or inst, "Whispering", 1) end
+
+    -- Direct Physical Markers
     for _, inst in ipairs(Workspace:GetDescendants()) do
         if inst:IsA("SurfaceGui") then
             if inst.Name == "LiveGui" then add(ownerNpcOf(inst) or inst, "Live Camera", 3) end
@@ -88,14 +100,16 @@ local function rebuild(now)
         if not model.Parent or hum.Parent ~= model then
             models[model] = nil; trackers[model] = nil; baselines[model] = nil
         else
-            local tr = trackers[model] or { stareTime = 0, lastPos = nil }
+            local tr = trackers[model] or { firstSeen = now, stareTime = 0, lastPos = nil }
             trackers[model] = tr
             
-            -- Absolute Checks
             local head = basePart(model, "Head")
+            local hrp = basePart(model, "HumanoidRootPart")
             local leftLeg = basePart(model, "Left Leg") or basePart(model, "LeftUpperLeg")
             local rightLeg = basePart(model, "Right Leg") or basePart(model, "RightUpperLeg")
+            local seat = hum.SeatPart
 
+            -- Absolute Physical
             if leftLeg and rightLeg then if leftLeg.Transparency >= 0.95 or rightLeg.Transparency >= 0.95 then add(model, "No Legs", 3) end end
             if head then
                 if head.Size.X > 2.5 or head.Size.Z > 2.5 then add(model, "Big Head", 3) end
@@ -103,32 +117,43 @@ local function rebuild(now)
                 if head.Transparency > 0.4 then add(model, "Ghostly", 3) end
             end
 
+            -- Hover / Floating
+            if hrp and seat then
+                local dist = hrp.Position.Y - seat.Position.Y
+                if dist > 3 then add(model, "Floating", 2) end
+            end
+
             -- Attributes
             if model:GetAttribute("NoReflection") then add(model, "No Reflection", 3) end
             if model:GetAttribute("NeckLock") then add(model, "Head Locked", 3) end
+            if model:FindFirstChild("Flashlight") then add(model, "Flashlight", 3) end
 
             -- Tools / Props
             for _, child in ipairs(model:GetChildren()) do
                 if child.Name == "Sandwich" or child.Name == "Coffee" then add(model, "Eating/Drinking", 2) end
                 if child.Name == "Phone" then add(model, "Holding Phone", 2) end
-                if child.Name == "Flashlight" then add(model, "Flashlight", 3) end
             end
 
-            -- Baseline Diffs (Added Parts, Size, Color)
-            if not baselines[model] then
-                baselines[model] = getSnapshot(model)
-            else
-                local cur = getSnapshot(model)
-                local base = baselines[model]
-                if cur.count > base.count + 2 then add(model, "Extra Parts", 3) end
-                if cur.guis > base.guis then add(model, "Added GUI", 2) end
-                
-                for part, data in pairs(cur.parts) do
-                    local oldData = base.parts[part]
-                    if oldData then
-                        if (data.size - oldData.size).Magnitude > 0.2 then add(model, "Size Changed", 2) end
-                        if (data.color.R - oldData.color.R)^2 + (data.color.G - oldData.color.G)^2 + (data.color.B - oldData.color.B)^2 > 0.05 then add(model, "Color Changed", 1) end
-                        if math.abs(data.transp - oldData.transp) > 0.2 then add(model, "Transparency Changed", 2) end
+            -- Baseline Diffs (Requires 2 seconds of warmup to avoid accessory false positives)
+            if (now - tr.firstSeen) > 2 then
+                if not baselines[model] then
+                    baselines[model] = getSnapshot(model)
+                else
+                    local cur = getSnapshot(model)
+                    local base = baselines[model]
+                    
+                    if cur.count > base.count + 3 then add(model, "Extra Parts", 2) end
+                    if cur.guis > base.guis then add(model, "Added GUI", 2) end
+
+                    -- Soul Leaving (Checking Y-axis relative movement of props/parts)
+                    for part, data in pairs(cur.parts) do
+                        local oldData = base.parts[part]
+                        if oldData then
+                            local dy = data.relPos.Y - oldData.relPos.Y
+                            if dy > 2.5 then add(model, "Soul Leaving", 3) end
+                            if (data.size - oldData.size).Magnitude > 0.2 then add(model, "Size Changed", 2) end
+                            if math.abs(data.transp - oldData.transp) > 0.2 then add(model, "Transparency Changed", 2) end
+                        end
                     end
                 end
             end
@@ -147,7 +172,6 @@ local function rebuild(now)
                 end
             end
 
-            local hrp = basePart(model, "HumanoidRootPart")
             if hrp and tr.lastPos then
                 local jump = (hrp.Position - tr.lastPos).Magnitude
                 if jump > 15 then add(model, "Teleporting", 2) end
@@ -315,7 +339,7 @@ local function buildMainUI()
     local hImg = Instance.new("ImageLabel"); hImg.Size = UDim2.fromOffset(45, 45); hImg.Position = UDim2.fromOffset(10, 10); hImg.BackgroundTransparency = 1; hImg.Image = HEADER_IMAGE; hImg.Parent = topBar
     Instance.new("UICorner", hImg).CornerRadius = UDim.new(1, 0)
     
-    local title = Instance.new("TextLabel"); title.Size = UDim2.new(1, -70, 1, 0); title.Position = UDim2.fromOffset(65, 0); title.BackgroundTransparency = 1; title.Text = "UNDOCALLS HUB V6\nTHREAT DETECTION"; title.TextXAlignment = Enum.TextXAlignment.Left; title.Font = Enum.Font.GothamBold; title.TextSize = 16; title.TextColor3 = THEME.Text; title.Parent = topBar
+    local title = Instance.new("TextLabel"); title.Size = UDim2.new(1, -70, 1, 0); title.Position = UDim2.fromOffset(65, 0); title.BackgroundTransparency = 1; title.Text = "UNDOCALLS HUB V7\nTHREAT DETECTION"; title.TextXAlignment = Enum.TextXAlignment.Left; title.Font = Enum.Font.GothamBold; title.TextSize = 16; title.TextColor3 = THEME.Text; title.Parent = topBar
 
     local floatBtn = Instance.new("ImageButton"); floatBtn.Size = UDim2.fromOffset(55, 55); floatBtn.Position = UDim2.new(0, 20, 0.5, -27.5); floatBtn.BackgroundColor3 = THEME.Red; floatBtn.Image = FLOATING_IMAGE; floatBtn.Parent = gui; floatBtn.Visible = false
     Instance.new("UICorner", floatBtn).CornerRadius = UDim.new(1, 0)
@@ -495,4 +519,5 @@ track(RunService.Heartbeat:Connect(function(dt)
         syncEsp()
     end
     if state.autoScan then tryScan() end
+    if state.autoShoot then tryShoot() end
 end))
