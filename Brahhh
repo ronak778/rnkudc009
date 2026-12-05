@@ -1,523 +1,1027 @@
 --[[
-  UNDOCALLS HUB V7 - ADVANCED THREAT DETECTION
-  - Fixed false positive "Added Parts" by adding a 2s warmup baseline.
-  - Added "Floating" check (RootPart Y offset vs SeatPart).
-  - Added "Soul Leaving" check (Relative upward movement of parts).
-  - Simple, playable detection with HIGH/MODERATE/LOW threat colors.
+  ╔═══════════════════════════════════════════════════════════╗
+  ║           UNDOCALLS HUB — FINAL EDITION                  ║
+  ║     Full anomaly detection · Scanner · ESP               ║
+  ║     Key system · Anomaly guide · FPS Boost               ║
+  ╚═══════════════════════════════════════════════════════════╝
 ]]
 
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
-local Lighting = game:GetService("Lighting")
-local StarterGui = game:GetService("StarterGui")
-local Workspace = game:GetService("Workspace")
+-- ════════════════════════════════════════════════════════════
+-- SERVICES
+-- ════════════════════════════════════════════════════════════
+local Players           = game:GetService("Players")
+local RunService        = game:GetService("RunService")
+local UserInputService  = game:GetService("UserInputService")
+local TweenService      = game:GetService("TweenService")
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui        = game:GetService("StarterGui")
+local Workspace         = game:GetService("Workspace")
+local Lighting          = game:GetService("Lighting")
 
 local LocalPlayer = Players.LocalPlayer
 local ENV = (getgenv and getgenv()) or _G
 if ENV.__FTA_UNLOAD then pcall(ENV.__FTA_UNLOAD) end
 
--- ═══════════════════════════════════════════════════
--- KEY SYSTEM CONFIG
--- ═══════════════════════════════════════════════════
-local VALID_KEY = "UNDC-9KX7-QP42-MZ85-LT63"
-local KEY_FILE = "undocalls_v7_key.txt"
+-- ════════════════════════════════════════════════════════════
+-- KEY SYSTEM
+-- ════════════════════════════════════════════════════════════
+local VALID_KEY    = "UNDC-9KX7-QP42-MZ85-LT63"
+local KEY_FILE     = "undocalls_final_key.txt"
 local DISCORD_LINK = "https://discord.gg/AUqu8YvHRw"
-local keyVerified = false
-
+local keyVerified  = false
 pcall(function()
-    if isfile(KEY_FILE) then
-        local savedKey = readfile(KEY_FILE)
-        if savedKey == VALID_KEY then keyVerified = true end
+    if isfile and isfile(KEY_FILE) then
+        if readfile(KEY_FILE) == VALID_KEY then keyVerified = true end
     end
 end)
 
--- ═══════════════════════════════════════════════════
+-- ════════════════════════════════════════════════════════════
+-- THEME
+-- ════════════════════════════════════════════════════════════
+local THEME = {
+    BG        = Color3.fromRGB(15,  15,  20),
+    Panel     = Color3.fromRGB(25,  25,  30),
+    Red       = Color3.fromRGB(220, 40,  40),
+    RedGlow   = Color3.fromRGB(255, 80,  80),
+    Text      = Color3.fromRGB(255, 255, 255),
+    TextDim   = Color3.fromRGB(160, 160, 170),
+    Green     = Color3.fromRGB(0,   200, 100),
+    ToggleOff = Color3.fromRGB(50,  50,  60),
+    Orange    = Color3.fromRGB(255, 130, 0),
+    Purple    = Color3.fromRGB(180, 0,   255),
+}
+local HEADER_IMAGE   = "rbxassetid://78841768689548"
+local FLOATING_IMAGE = "rbxassetid://92620158630208"
+
+-- ════════════════════════════════════════════════════════════
+-- ANOMALY GUIDE LIST
+-- ════════════════════════════════════════════════════════════
+local ANOMALY_LIST = {
+    {Name="Owl Neck",          Clue="Some necks turn further than they should."},
+    {Name="The Stretcher",     Clue="Watch the gap between collar and head."},
+    {Name="Folded Man",        Clue="Legs belong on the floor."},
+    {Name="Backhand",          Clue="Shoulders only bend one way."},
+    {Name="The Twitcher",      Clue="Nervous? Or broken?"},
+    {Name="The Watcher",       Clue="It only moves when you look away."},
+    {Name="Copycat",           Clue="Turn your head. Does someone follow?"},
+    {Name="Wrong Screen",      Clue="Who reads a screen facing away?"},
+    {Name="Lag",               Clue="Reality skips a frame."},
+    {Name="Seat Thief",        Clue="Weren't they sitting somewhere else?"},
+    {Name="The Grin",          Clue="Faces don't appear out of nowhere."},
+    {Name="Levitator",         Clue="Everyone sits on the seat. Almost."},
+    {Name="Long Reach",        Clue="Count where the fingertips end."},
+    {Name="The Murmur",        Clue="Nobody here is talking. Listen anyway."},
+    {Name="Cold Skin",         Clue="Some passengers look drained of life."},
+    {Name="No Reflection",     Clue="Everyone shows up in the glass. Almost."},
+    {Name="Caller ID",         Clue="Look at what's on their screen."},
+    {Name="Wrong Way Up",      Clue="Which end goes to the ear?"},
+    {Name="Bottomless Cup",    Clue="That's a very long sip."},
+    {Name="Endless Lunch",     Clue="Every other sandwich gets smaller."},
+    {Name="Boneless Grip",     Clue="Hands hold poles. They don't wrap."},
+    {Name="Phantom Watch",     Clue="Checking the time on what?"},
+    {Name="Long Grief",        Clue="Hands should stay on the head."},
+    {Name="Bottomless Bag",    Clue="How deep does that bag go?"},
+    {Name="Through and Through",Clue="Folded hands rest on the stomach."},
+    {Name="Familiar Writing",  Clue="Read what they're writing."},
+    {Name="Self-Reading Paper",Clue="Pages need hands to turn."},
+    {Name="Click Click Click", Clue="Get close. Listen to the pen."},
+    {Name="Weightless Read",   Clue="Books rest in hands."},
+    {Name="Breathing Luggage", Clue="Bags don't breathe."},
+    {Name="Look Up",           Clue="Staring at the ceiling is fine."},
+    {Name="Dead Asleep",       Clue="Heads nod. They don't fall."},
+    {Name="Bad Playlist",      Clue="What are they listening to?"},
+    {Name="Straight Reflection",Clue="Asleep in the seat, awake in glass."},
+    {Name="Back of the Head",  Clue="Check the reflection behind them."},
+    {Name="Wandering Face",    Clue="Faces stay on the front of heads."},
+    {Name="Ear to Ear",        Clue="Some smiles go too far."},
+    {Name="Sudden Stare",      Clue="A head snaps toward you."},
+    {Name="Neck Out",          Clue="Heads stay on top of necks."},
+    {Name="Watching Glass",    Clue="Their reflection is looking at you."},
+    {Name="Glass Face",        Clue="A face in the window."},
+    {Name="Extra Hand",        Clue="Count the arms."},
+    {Name="Wrong Knees",       Clue="Knees bend one way."},
+    {Name="Loose Wrist",       Clue="Watch the hands closely."},
+    {Name="Wrong Way Round",   Clue="Seats face one way."},
+    {Name="Uneven",            Clue="One arm and one leg are longer."},
+    {Name="Out of Body",       Clue="Something keeps trying to leave them."},
+    {Name="Night Stand",       Clue="Watch them when the lights die."},
+    {Name="Afterglow",         Clue="Nobody should be visible in the dark."},
+    {Name="Night Eyes",        Clue="Look for glowing eyes."},
+    {Name="Shuffle",           Clue="Memorize poses before the blackout."},
+    {Name="Off Beat",          Clue="67 event. One can't do the gesture."},
+    {Name="The Runner",        Clue="RUN event. Back off, turn, shoot."},
+    {Name="Ceiling Crawler",   Clue="Empty or not? Look up."},
+    {Name="Fare Dodger",       Clue="Watch who the conductor stops at."},
+    {Name="The Ambush",        Clue="Shoot the one that lunges."},
+    {Name="Hitchhiker",        Clue="Shoot the body it is in right now."},
+    {Name="Loose End",         Clue="Shoot it before the timer runs out."},
+    {Name="Dead Stop",         Clue="Mash to get up, then shoot."},
+    {Name="Uninvited",         Clue="Who isn't clapping?"},
+    {Name="Misprint",          Clue="Spot the one difference."},
+    {Name="Light Sleeper",     Clue="Watch their heads."},
+    {Name="Still Breathing",   Clue="One chest still moves."},
+    {Name="Doppelganger",      Clue="That face looks familiar."},
+    {Name="Display Model",     Clue="One mannequin is breathing."},
+    {Name="Tall Order",        Clue="Check how tall the heads are."},
+    {Name="Carry-On",          Clue="Watch the bags."},
+    {Name="Live Feed",         Clue="Peek at the phones."},
+    {Name="Leg Swap",          Clue="Watch the crossed legs."},
+    {Name="Wrong End",         Clue="How are the pens held?"},
+    {Name="Balloon Head",      Clue="One head swells."},
+    {Name="See-Through",       Clue="Look through the passengers."},
+    {Name="Upside Cup",        Clue="Check how the cups are held."},
+}
+
+-- ════════════════════════════════════════════════════════════
 -- STATE
--- ═══════════════════════════════════════════════════
-local state = { esp = false, autoScan = false, autoShoot = false, alive = true, unlocked = false, fpsBoost = false, antiKick = false }
-local models, trackers, current, espObjects, conns = {}, {}, {}, {}, {}
-local scanResult, scanTried, scanBusy, scannerRemote = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" }), false, nil
-local baselines = setmetatable({}, { __mode = "k" })
+-- ════════════════════════════════════════════════════════════
+local state = {
+    esp = false, autoScan = false,
+    alive = true, unlocked = false,
+    fpsBoost = false, antiKick = false,
+}
+
+local models, trackers, conns = {}, {}, {}
+local current, espObjects = {}, {}
+local baselines       = setmetatable({}, { __mode = "k" })
+local scanResult      = setmetatable({}, { __mode = "k" })
+local scanTried       = setmetatable({}, { __mode = "k" })
+local scanBusy        = false
+local scannerRemote   = nil
+local fireRemote      = nil
 local runsFolder, gui, espFolder
-local lastShot = 0
+local eventName       = nil
+local preDark, darkFrozen = {}, false
 
+-- prop-specific caches
+local propWeldBaselines  = setmetatable({}, { __mode = "k" })
+local modelChildBaseline = setmetatable({}, { __mode = "k" })
+local faceChangeTrack    = setmetatable({}, { __mode = "k" })
+local stutterTrack       = setmetatable({}, { __mode = "k" })
+local animFreezeTrack    = setmetatable({}, { __mode = "k" })
+local weldSpinTrack      = setmetatable({}, { __mode = "k" })
+
+-- ════════════════════════════════════════════════════════════
+-- HELPERS
+-- ════════════════════════════════════════════════════════════
 local function track(c) conns[#conns + 1] = c; return c end
-local function basePart(parent, name) local p = parent:FindFirstChild(name); return (p and p:IsA("BasePart")) and p or nil end
-local function ownerNpcOf(inst) local cur = inst.Parent while cur do if models[cur] then return cur end cur = cur.Parent end return nil end
-local function canShoot() local p = LocalPlayer return p:GetAttribute("InRun") == true and p:GetAttribute("Phase") == "Watching" and not p:GetAttribute("Down") and not p:GetAttribute("Reloading") end
 
--- ═══════════════════════════════════════════════════
--- ADVANCED SIMPLE DETECTION ENGINE
--- ═══════════════════════════════════════════════════
-local function getSnapshot(model)
-    local snap = { parts = {}, count = 0, guis = 0 }
-    local hrp = basePart(model, "HumanoidRootPart")
-    local rootPos = hrp and hrp.Position or Vector3.new(0,0,0)
-
-    for _, d in ipairs(model:GetDescendants()) do
-        snap.count = snap.count + 1
-        if d:IsA("BasePart") then
-            snap.parts[d] = { 
-                size = d.Size, 
-                color = d.Color, 
-                transp = d.Transparency,
-                relPos = d.Position - rootPos
-            }
-        elseif d:IsA("SurfaceGui") or d:IsA("BillboardGui") then
-            snap.guis = snap.guis + 1
-        end
+local function basePart(parent, name)
+    local p = parent:FindFirstChild(name)
+    return (p and p:IsA("BasePart")) and p or nil
+end
+local function firstPart(parent, names)
+    for _, nm in ipairs(names) do local p = basePart(parent, nm); if p then return p end end
+    return nil
+end
+local function ownerNpcOf(inst)
+    local cur = inst.Parent
+    while cur do if models[cur] then return cur end; cur = cur.Parent end
+    return nil
+end
+local function finite(v)
+    local x,y,z = v.X,v.Y,v.Z
+    return x==x and y==y and z==z and math.abs(x)<1e6 and math.abs(y)<1e6 and math.abs(z)<1e6
+end
+local function subjectPos(s)
+    if s:IsA("Model") then return s:GetPivot().Position
+    elseif s:IsA("BasePart") then return s.Position end
+    return nil
+end
+local function trackerFor(model, now)
+    local tr = trackers[model]
+    if not tr then
+        tr = { firstSeen=now, stareTime=0, lastPos=nil, flags={}, motors={}, motionAcc=0, motionT=nil }
+        trackers[model] = tr
     end
-    return snap
+    return tr
+end
+local function median(list)
+    local n = #list; if n==0 then return nil end
+    local c = {}; for i=1,n do c[i]=list[i] end; table.sort(c)
+    return n%2==1 and c[(n+1)/2] or (c[n/2]+c[n/2+1])/2
 end
 
-local function rebuild(now)
-    local snap = {}
-    local function add(subject, reason, level)
-        if not subject or not subject.Parent then return end
-        local e = snap[subject]
-        if not e then e = { subject = subject, reasons = {}, level = 0 }; snap[subject] = e end
-        if (e.reasons[reason] or 0) < level then e.reasons[reason] = level end
-        if level > e.level then e.level = level end
-    end
+-- ════════════════════════════════════════════════════════════
+-- GATE CHECKS
+-- ════════════════════════════════════════════════════════════
+local function scanUses()
+    if LocalPlayer:GetAttribute("GuideScan") then return 99 end
+    return  (LocalPlayer:GetAttribute("RunScans")       or 0)
+          + (LocalPlayer:GetAttribute("SupScannerUses") or 0)
+          + (LocalPlayer:GetAttribute("SupScanner")     or 0)
+end
+local function canScan()
+    local p = LocalPlayer
+    return  p:GetAttribute("InRun")==true
+        and not p:GetAttribute("Down")
+        and p:GetAttribute("Difficulty") ~= "Nightmare"
+        and p:GetAttribute("Phase")=="Watching"
+        and not p:GetAttribute("EmoteId")
+        and not p:GetAttribute("RadioOut")
+        and not p:GetAttribute("CoinFlip")
+        and scanUses() > 0
+end
 
-    -- Exact Tags
-    for _, inst in ipairs(CollectionService:GetTagged("LiveFeed")) do add(ownerNpcOf(inst) or inst, "Live Camera", 3) end
-    for _, inst in ipairs(CollectionService:GetTagged("NearSound")) do add(ownerNpcOf(inst) or inst, "Whispering", 1) end
+-- ════════════════════════════════════════════════════════════
+-- PROP WELD INSPECTOR
+-- Catches: BackwardPhone, UpsideCall, UpsideCoffee, ReversedPen
+-- ════════════════════════════════════════════════════════════
+local PROP_NAMES   = { Phone=true, Coffee=true, Pen=true, Notebook=true, Book=true, Paper=true, Bag=true, Watch=true, Sandwich=true }
+local WELD_FLIP    = math.rad(120)
 
-    -- Direct Physical Markers
-    for _, inst in ipairs(Workspace:GetDescendants()) do
-        if inst:IsA("SurfaceGui") then
-            if inst.Name == "LiveGui" then add(ownerNpcOf(inst) or inst, "Live Camera", 3) end
-            if inst.Name == "NameGui" then add(ownerNpcOf(inst) or inst, "Name Notebook", 3) end
+local function readPropWelds(model)
+    local out = {}
+    for _, child in ipairs(model:GetChildren()) do
+        if PROP_NAMES[child.Name] then
+            local weld = child:FindFirstChildOfClass("Weld")
+            if weld then
+                local _, yaw, roll = weld.C0:ToOrientation()
+                out[child.Name] = { yaw=yaw, roll=roll, present=true }
+            else
+                out[child.Name] = { present=true }
+            end
         end
     end
+    return out
+end
 
+local function propWeldFindings(model, now)
+    local tr = trackerFor(model, now)
+    if (now - tr.firstSeen) < 3 then return {} end
+    local cw = readPropWelds(model)
+    if not propWeldBaselines[model] then propWeldBaselines[model] = cw; return {} end
+    local base = propWeldBaselines[model]
+    local out  = {}
+    for name, cur in pairs(cw) do
+        local b = base[name]; if not b then continue end
+        if cur.yaw and b.yaw then
+            if math.abs(cur.yaw - b.yaw) > WELD_FLIP or math.abs(cur.roll - b.roll) > WELD_FLIP then
+                out[#out+1] = { reason="PropFlipped:"..name, score=3 }
+            end
+        end
+    end
+    for name, b in pairs(base) do
+        if b.present and not cw[name] then
+            out[#out+1] = { reason="PropMissing:"..name, score=2 }
+        end
+    end
+    return out
+end
+
+-- ════════════════════════════════════════════════════════════
+-- SPECIALIZED DETECTORS
+-- ════════════════════════════════════════════════════════════
+local function hasBackFace(model)
+    for _, c in ipairs(model:GetDescendants()) do
+        if c.Name=="BackPlate" and c:IsA("BasePart") then
+            local d = c:FindFirstChildWhichIsA("Decal")
+            if d and d.Transparency < 0.95 then return true end
+        end
+    end
+    return false
+end
+
+local function checkAnimFreeze(model)
+    local hum = models[model]; if not hum then return false end
+    local anim = hum:FindFirstChildOfClass("Animator"); if not anim then return false end
+    local ok, tracks = pcall(anim.GetPlayingAnimationTracks, anim)
+    if not ok then return false end
+    for _, t in ipairs(tracks) do
+        if t.IsPlaying and t.Speed == 0 then return true end
+        local prev = animFreezeTrack[model]
+        if prev and math.abs(t.TimePosition - prev) < 0.001 and t.IsPlaying then return true end
+        animFreezeTrack[model] = t.TimePosition
+    end
+    return false
+end
+
+local function tickFaceFlicker(model, now)
+    local head = basePart(model, "Head"); if not head then return false end
+    local fh = head:FindFirstChild("FakeHead")
+    local decal = (fh and fh:FindFirstChildWhichIsA("Decal")) or head:FindFirstChildWhichIsA("Decal")
+    if not decal then return false end
+    local tex  = decal.Texture
+    local prev = faceChangeTrack[model]
+    if not prev then faceChangeTrack[model]={tex=tex, changes=0, window=now}; return false end
+    if now - prev.window > 2 then prev.changes=0; prev.window=now end
+    if tex ~= prev.tex then prev.changes=prev.changes+1; prev.tex=tex end
+    return prev.changes >= 3
+end
+
+local function tickStutter(model, now)
+    local hrp = basePart(model,"HumanoidRootPart"); if not hrp then return false end
+    local pos  = hrp.Position
+    local st   = stutterTrack[model]
+    if not st then stutterTrack[model]={lastPos=pos, hits={}}; return false end
+    local delta = (pos - st.lastPos).Magnitude; st.lastPos = pos
+    if delta > 0.5 and delta < 2 then st.hits[#st.hits+1] = now end
+    while #st.hits>0 and now-st.hits[1]>0.5 do table.remove(st.hits,1) end
+    return #st.hits >= 4
+end
+
+local function tickAddedModels(model, now)
+    local tr = trackerFor(model, now)
+    local count = 0
+    for _, c in ipairs(model:GetChildren()) do
+        if c:IsA("Model") and not c:IsA("Accessory") then count=count+1 end
+    end
+    local base = modelChildBaseline[model]
+    if not base then
+        if (now - tr.firstSeen) > 3 then modelChildBaseline[model]=count end
+        return false
+    end
+    return count > base
+end
+
+local function tickWeldSpin(model)
+    local found = false
+    for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("Weld") then
+            local _,yaw,_ = d.C0:ToOrientation()
+            local prev = weldSpinTrack[d]
+            if prev and math.abs(yaw-prev) > math.rad(60) then found=true end
+            weldSpinTrack[d] = yaw
+        end
+    end
+    return found
+end
+
+local PROP_ATTRS      = { "NoShrink","PageGhost","SipForever","LegSwap","HoverUp","NeckLock" }
+local CHILD_PROP_ATTRS = { {"Notebook","NoInk"}, {"Sandwich","NoShrink"} }
+local function propAttrFindings(model)
+    local out = {}
+    for _, a in ipairs(PROP_ATTRS) do
+        if model:GetAttribute(a) ~= nil then out[#out+1]={reason="PropAttr:"..a, score=3} end
+    end
+    for _, pair in ipairs(CHILD_PROP_ATTRS) do
+        local ch = model:FindFirstChild(pair[1])
+        if ch and ch:GetAttribute(pair[2]) ~= nil then out[#out+1]={reason="PropAttr:"..pair[2], score=2} end
+    end
+    return out
+end
+
+-- ════════════════════════════════════════════════════════════
+-- MAIN DETECTION REBUILD
+-- ════════════════════════════════════════════════════════════
+local function rebuild(now)
+    local snap = {}
+    local function add(subject, reason, score)
+        if not subject or not subject.Parent then return end
+        local e = snap[subject]
+        if not e then e={subject=subject, score=0, reasons={}}; snap[subject]=e end
+        if (e.reasons[reason] or 0) < score then e.reasons[reason]=score end
+        if score > e.score then e.score=score end
+    end
+
+    -- ── Tags ──────────────────────────────────────────────
+    for _, inst in ipairs(CollectionService:GetTagged("LiveFeed")) do
+        local m = ownerNpcOf(inst); if m then add(m,"Live Camera Tag",3) end
+    end
+    for _, inst in ipairs(CollectionService:GetTagged("NearSound")) do
+        local m = ownerNpcOf(inst); if m then add(m,"Whispering",2) end
+    end
+
+    -- ── Per-model ─────────────────────────────────────────
     for model, hum in pairs(models) do
         if not model.Parent or hum.Parent ~= model then
-            models[model] = nil; trackers[model] = nil; baselines[model] = nil
+            models[model]=nil; trackers[model]=nil; baselines[model]=nil
         else
-            local tr = trackers[model] or { firstSeen = now, stareTime = 0, lastPos = nil }
-            trackers[model] = tr
-            
-            local head = basePart(model, "Head")
-            local hrp = basePart(model, "HumanoidRootPart")
-            local leftLeg = basePart(model, "Left Leg") or basePart(model, "LeftUpperLeg")
-            local rightLeg = basePart(model, "Right Leg") or basePart(model, "RightUpperLeg")
-            local seat = hum.SeatPart
+            local tr   = trackerFor(model, now)
+            local head = basePart(model,"Head")
+            local hrp  = basePart(model,"HumanoidRootPart")
+            local torso= firstPart(model,{"Torso","UpperTorso"})
+            local cam  = Workspace.CurrentCamera
 
-            -- Absolute Physical
-            if leftLeg and rightLeg then if leftLeg.Transparency >= 0.95 or rightLeg.Transparency >= 0.95 then add(model, "No Legs", 3) end end
+            -- Physical
+            local ll = basePart(model,"Left Leg") or basePart(model,"LeftUpperLeg")
+            local rl = basePart(model,"Right Leg") or basePart(model,"RightUpperLeg")
+            if ll and rl and (ll.Transparency>=0.9 or rl.Transparency>=0.9) then add(model,"Legs Invisible",3) end
             if head then
-                if head.Size.X > 2.5 or head.Size.Z > 2.5 then add(model, "Big Head", 3) end
-                if head.Size.Y > 2.5 then add(model, "Tall Head", 3) end
-                if head.Transparency > 0.4 then add(model, "Ghostly", 3) end
+                if head.Size.X>2.5 or head.Size.Z>2.5 then add(model,"Head Too Wide",3) end
+                if head.Size.Y>2.5 then add(model,"Head Too Tall",3) end
+                if head.Transparency>0.3 then add(model,"Transparent Body",2) end
             end
+            local leftArm = basePart(model,"Left Arm") or basePart(model,"LeftLowerArm")
+            if leftArm and leftArm.Size.Y > 2.5 then add(model,"Arm Too Long",3) end
+            local rightArm = basePart(model,"Right Arm") or basePart(model,"RightLowerArm")
+            if rightArm and rightArm.Size.Y > 2.5 then add(model,"Arm Too Long",3) end
 
-            -- Hover / Floating
+            -- Hover
+            local seat = hum.SeatPart
             if hrp and seat then
                 local dist = hrp.Position.Y - seat.Position.Y
-                if dist > 3 then add(model, "Floating", 2) end
+                if dist > 2.5 then add(model,"Floating Off Seat",3) end
             end
 
-            -- Attributes
-            if model:GetAttribute("NoReflection") then add(model, "No Reflection", 3) end
-            if model:GetAttribute("NeckLock") then add(model, "Head Locked", 3) end
-            if model:FindFirstChild("Flashlight") then add(model, "Flashlight", 3) end
+            -- Known attributes
+            if model:GetAttribute("NoReflection")  then add(model,"No Reflection",3)         end
+            if model:GetAttribute("ReflectLook")   then add(model,"Wrong Reflection Pose",3)  end
+            if model:GetAttribute("ReflectFace")   then add(model,"Face In Window",3)         end
+            if model:GetAttribute("PageGhost")     then add(model,"Page Turning Alone",3)     end
+            if model:GetAttribute("SipForever")    then add(model,"Drinking Forever",3)       end
+            if model:GetAttribute("LegSwap")       then add(model,"Legs Swapped",3)           end
+            if model:GetAttribute("NeckLock")      then add(model,"Head Locked On You",3)     end
+            if model:GetAttribute("HoverUp")       then add(model,"Rising Off Seat",3)        end
 
-            -- Tools / Props
-            for _, child in ipairs(model:GetChildren()) do
-                if child.Name == "Sandwich" or child.Name == "Coffee" then add(model, "Eating/Drinking", 2) end
-                if child.Name == "Phone" then add(model, "Holding Phone", 2) end
-            end
+            -- Prop attributes on children
+            for _, f in ipairs(propAttrFindings(model)) do add(model, f.reason, f.score) end
 
-            -- Baseline Diffs (Requires 2 seconds of warmup to avoid accessory false positives)
-            if (now - tr.firstSeen) > 2 then
-                if not baselines[model] then
-                    baselines[model] = getSnapshot(model)
+            -- Scanner confirmed
+            if scanResult[model]=="Detected" then add(model,"Scanner Confirmed",4) end
+
+            -- Stare
+            if head and cam then
+                local dot = head.CFrame.LookVector:Dot((cam.CFrame.Position - head.Position).Unit)
+                if dot > 0.95 then
+                    tr.stareTime = (tr.stareTime or 0) + 0.2
+                    if tr.stareTime > 2.5 then add(model,"Watching You",2) end
                 else
-                    local cur = getSnapshot(model)
-                    local base = baselines[model]
-                    
-                    if cur.count > base.count + 3 then add(model, "Extra Parts", 2) end
-                    if cur.guis > base.guis then add(model, "Added GUI", 2) end
+                    tr.stareTime = 0
+                end
+            end
 
-                    -- Soul Leaving (Checking Y-axis relative movement of props/parts)
-                    for part, data in pairs(cur.parts) do
-                        local oldData = base.parts[part]
-                        if oldData then
-                            local dy = data.relPos.Y - oldData.relPos.Y
-                            if dy > 2.5 then add(model, "Soul Leaving", 3) end
-                            if (data.size - oldData.size).Magnitude > 0.2 then add(model, "Size Changed", 2) end
-                            if math.abs(data.transp - oldData.transp) > 0.2 then add(model, "Transparency Changed", 2) end
+            -- Teleport
+            if hrp and tr.lastPos then
+                local jump = (hrp.Position - tr.lastPos).Magnitude
+                if jump > 15 then add(model,"Teleported",3) end
+            end
+            if hrp then tr.lastPos = hrp.Position end
+
+            -- Stutter (micro-jumps)
+            if tickStutter(model, now) then add(model,"Body Stuttering",3) end
+
+            -- Back face
+            if hasBackFace(model) then add(model,"Face On Back Of Head",3) end
+
+            -- Anim frozen
+            if checkAnimFreeze(model) then add(model,"Frozen Mid-Animation",3) end
+
+            -- Face flicker
+            if tickFaceFlicker(model, now) then add(model,"Face Flashing",3) end
+
+            -- Added child models (SoulLeak, ThirdArm, BagHand)
+            if tickAddedModels(model, now) then add(model,"Extra Body Part",3) end
+
+            -- Weld spinning (PenSpin, WristSpin)
+            if tickWeldSpin(model) then add(model,"Prop Spinning Fast",2) end
+
+            -- Prop weld flips and missing props
+            for _, f in ipairs(propWeldFindings(model, now)) do add(model, f.reason, f.score) end
+
+            -- Baseline diffs (after 3s warmup)
+            if (now - tr.firstSeen) > 3 then
+                if not baselines[model] then
+                    local snap_b = {}
+                    local hbase  = hrp and hrp.Position or Vector3.new()
+                    for _, d in ipairs(model:GetDescendants()) do
+                        if d:IsA("BasePart") then
+                            snap_b[d] = { size=d.Size, color=d.Color, transp=d.Transparency, relY = d.Position.Y - hbase.Y }
+                        end
+                    end
+                    baselines[model] = { parts=snap_b, count=#model:GetDescendants() }
+                else
+                    local base = baselines[model]
+                    local curCount = #model:GetDescendants()
+                    if curCount > base.count + 4 then add(model,"Extra Hidden Parts",2) end
+                    local hbase = hrp and hrp.Position or Vector3.new()
+                    for _, d in ipairs(model:GetDescendants()) do
+                        if d:IsA("BasePart") then
+                            local b = base.parts[d]
+                            if b then
+                                if (d.Size - b.size).Magnitude > 0.25 then add(model,"Body Size Changed",2) end
+                                if math.abs(d.Transparency - b.transp) > 0.25 then add(model,"Transparency Changed",2) end
+                                local dy = d.Position.Y - hbase.Y - b.relY
+                                if dy > 2 then add(model,"Soul Leaving Body",3) end
+                            end
                         end
                     end
                 end
             end
 
-            -- Movement Checks
-            if head then
-                local cam = Workspace.CurrentCamera
-                if cam then
-                    local dot = head.CFrame.LookVector:Dot((cam.CFrame.Position - head.Position).Unit)
-                    if dot > 0.95 then
-                        tr.stareTime = tr.stareTime + 0.2
-                        if tr.stareTime > 2.5 then add(model, "Staring", 1) end
-                    else
-                        tr.stareTime = 0
+            -- Dark event detection
+            local dark = model:GetAttribute("LightsOut") or LocalPlayer:GetAttribute("LightsOut")
+            if dark then
+                -- any neon or glow part
+                for _, d in ipairs(model:GetDescendants()) do
+                    if d:IsA("BasePart") and d.Material==Enum.Material.Neon and d.Transparency<0.9 then
+                        add(model,"Glowing In Dark",3); break
                     end
                 end
             end
-
-            if hrp and tr.lastPos then
-                local jump = (hrp.Position - tr.lastPos).Magnitude
-                if jump > 15 then add(model, "Teleporting", 2) end
-            end
-            if hrp then tr.lastPos = hrp.Position end
-
-            if scanResult[model] == "Detected" then add(model, "Scanner Hit", 3) end
         end
     end
 
     for subject, e in pairs(snap) do
-        local old = current[subject]
-        e.since = old and old.since or now
+        local old = current[subject]; e.since = old and old.since or now
     end
     current = snap
 end
 
--- ═══════════════════════════════════════════════════
--- SCANNER & SHOOTING & ESP
--- ═══════════════════════════════════════════════════
-local function tryScan()
-    if not state.autoScan or not scannerRemote or scanBusy then return end
-    if (LocalPlayer:GetAttribute("RunScans") or 0) <= 0 then return end
+-- ════════════════════════════════════════════════════════════
+-- ESP — game-scanner style display
+-- Score 1 = WATCH (yellow)
+-- Score 2 = LIKELY (orange)
+-- Score 3 = ANOMALY (red)   ← shoot
+-- Score 4 = CONFIRMED (purple) ← scanner confirmed, shoot
+-- ════════════════════════════════════════════════════════════
+local TIER = {
+    [1] = { word="WATCH",     color=Color3.fromRGB(255,215,0),   fill=0.80 },
+    [2] = { word="LIKELY",    color=Color3.fromRGB(255,120,0),   fill=0.70 },
+    [3] = { word="ANOMALY",   color=Color3.fromRGB(255,35,35),   fill=0.55 },
+    [4] = { word="CONFIRMED", color=Color3.fromRGB(200,0,255),   fill=0.40 },
+}
+
+-- Plain-English top signal per entry
+local SIGNAL_MAP = {
+    -- scanner / id
+    { m="Scanner Confirmed",          l="SCANNER HIT",             p=100 },
+    { m="Live Camera Tag",            l="LIVE CAMERA",             p=90  },
+    { m="Face On Back Of Head",       l="FACE ON BACK",            p=88  },
+    { m="Head Locked On You",         l="LOCKED ON YOU",           p=85  },
+    { m="No Reflection",              l="NO REFLECTION",           p=84  },
+    { m="Wrong Reflection Pose",      l="WRONG REFLECTION",        p=83  },
+    { m="Face In Window",             l="FACE IN WINDOW",          p=83  },
+    { m="Legs Swapped",               l="LEGS SWAPPED",            p=82  },
+    { m="Body Stuttering",            l="STUTTERING",              p=80  },
+    { m="Teleported",                 l="TELEPORTED",              p=80  },
+    { m="Floating Off Seat",          l="FLOATING",                p=78  },
+    { m="Rising Off Seat",            l="RISING OFF SEAT",         p=78  },
+    { m="Frozen Mid-Animation",       l="FROZEN ANIMATION",        p=76  },
+    { m="Face Flashing",              l="FACE FLASHING",           p=76  },
+    { m="Soul Leaving Body",          l="SOUL LEAVING",            p=75  },
+    { m="Extra Body Part",            l="EXTRA LIMB",              p=74  },
+    { m="Drinking Forever",           l="DRINKING FOREVER",        p=74  },
+    { m="Page Turning Alone",         l="PAGE TURNS ITSELF",       p=74  },
+    { m="Glowing In Dark",            l="GLOWING IN DARK",         p=73  },
+    { m="Watching You",               l="WATCHING YOU",            p=70  },
+    { m="Legs Invisible",             l="NO LEGS",                 p=70  },
+    { m="Arm Too Long",               l="ARM TOO LONG",            p=68  },
+    { m="Head Too Wide",              l="HEAD TOO BIG",            p=68  },
+    { m="Head Too Tall",              l="HEAD TOO TALL",           p=68  },
+    { m="Transparent Body",           l="SEE-THROUGH",             p=65  },
+    { m="Prop Spinning Fast",         l="PROP SPINNING",           p=65  },
+    { m="Body Size Changed",          l="BODY CHANGED",            p=60  },
+    { m="Transparency Changed",       l="FADING IN/OUT",           p=58  },
+    { m="Extra Hidden Parts",         l="EXTRA PARTS",             p=56  },
+    { m="^PropFlipped:Phone",         l="PHONE BACKWARDS",         p=75  },
+    { m="^PropFlipped:Coffee",        l="CUP UPSIDE DOWN",         p=75  },
+    { m="^PropFlipped:Pen",           l="PEN REVERSED",            p=72  },
+    { m="^PropFlipped:",              l="PROP WRONG WAY",          p=68  },
+    { m="^PropMissing:Watch",         l="WATCH MISSING",           p=70  },
+    { m="^PropMissing:",              l="PROP VANISHED",           p=65  },
+    { m="^PropAttr:NoInk",            l="PEN WRONG END DOWN",      p=70  },
+    { m="^PropAttr:NeckLock",         l="HEAD LOCKED",             p=80  },
+    { m="Whispering",                 l="WHISPERING",              p=40  },
+}
+
+local function topSignal(entry)
+    local best, bestP = "SUSPICIOUS", -1
+    for reason in pairs(entry.reasons) do
+        for _, rule in ipairs(SIGNAL_MAP) do
+            if reason:match(rule.m) and rule.p > bestP then
+                bestP = rule.p; best = rule.l
+            end
+        end
+    end
+    return best
+end
+
+local function makeEsp(subject)
+    -- highlight
+    local hl = Instance.new("Highlight")
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Parent    = espFolder
+
+    -- billboard
+    local bb = Instance.new("BillboardGui")
+    bb.AlwaysOnTop = true
+    bb.Size        = UDim2.fromOffset(220, 60)
+    bb.StudsOffset = Vector3.new(0, 3.5, 0)
+    bb.Parent      = espFolder
+
+    -- BIG verdict line  (e.g. "ANOMALY")
+    local verdict = Instance.new("TextLabel")
+    verdict.Size                 = UDim2.new(1,0,0,32)
+    verdict.Position             = UDim2.fromOffset(0,0)
+    verdict.BackgroundTransparency = 1
+    verdict.Font                 = Enum.Font.GothamBold
+    verdict.TextSize             = 22
+    verdict.TextStrokeTransparency = 0
+    verdict.TextStrokeColor3     = Color3.new(0,0,0)
+    verdict.Parent               = bb
+
+    -- smaller reason line  (e.g. "FACE ON BACK")
+    local reason = Instance.new("TextLabel")
+    reason.Size                  = UDim2.new(1,0,0,22)
+    reason.Position              = UDim2.fromOffset(0,32)
+    reason.BackgroundTransparency= 1
+    reason.Font                  = Enum.Font.GothamBold
+    reason.TextSize              = 13
+    reason.TextStrokeTransparency= 0.3
+    reason.TextStrokeColor3      = Color3.new(0,0,0)
+    reason.Parent                = bb
+
+    return { hl=hl, bb=bb, verdict=verdict, reason=reason }
+end
+
+local function destroyEsp(obj)
+    pcall(obj.hl.Destroy, obj.hl)
+    pcall(obj.bb.Destroy, obj.bb)
+end
+
+local function syncEsp()
+    -- clean up stale
+    for subject, obj in pairs(espObjects) do
+        if not state.esp or not current[subject] or not subject.Parent then
+            destroyEsp(obj); espObjects[subject]=nil
+        end
+    end
+    if not state.esp or not espFolder then return end
+
+    for subject, entry in pairs(current) do
+        local obj = espObjects[subject]
+        if not obj then
+            obj = makeEsp(subject); espObjects[subject] = obj
+        end
+
+        local score = math.min(entry.score, 4)
+        local tier  = TIER[score] or TIER[1]
+        local sig   = topSignal(entry)
+
+        -- highlight
+        obj.hl.Adornee           = subject
+        obj.hl.FillColor         = tier.color
+        obj.hl.OutlineColor      = tier.color
+        obj.hl.FillTransparency  = tier.fill
+        obj.hl.OutlineTransparency = 0
+
+        -- billboard anchor to head
+        local head = subject:IsA("Model") and basePart(subject,"Head") or nil
+        obj.bb.Adornee = head or subject
+
+        -- text
+        obj.verdict.Text       = tier.word          -- big: ANOMALY / WATCH / etc
+        obj.verdict.TextColor3 = tier.color
+
+        obj.reason.Text        = sig                -- small: what it's doing
+        obj.reason.TextColor3  = Color3.new(
+            tier.color.R * 0.8,
+            tier.color.G * 0.8,
+            tier.color.B * 0.8
+        )
+    end
+end
+
+-- ════════════════════════════════════════════════════════════
+-- SCANNER — real two-phase Start → Finish flow
+-- ════════════════════════════════════════════════════════════
+local scanState = { active=false, model=nil, startedAt=0 }
+
+local function abortScan()
+    if scanState.active then
+        pcall(scannerRemote.FireServer, scannerRemote, "Cancel")
+        scanState.active=false; scanState.model=nil; scanBusy=false
+    end
+end
+
+local function tryScan(now)
+    if not scannerRemote or not scannerRemote.Parent then return end
+    if not canScan() then if scanState.active then abortScan() end; return end
     local cam = Workspace.CurrentCamera; if not cam then return end
-    
-    local bestModel, bestScore = nil, -1
+
+    -- Phase 2: holding
+    if scanState.active then
+        local model   = scanState.model
+        local hrp     = model and basePart(model,"HumanoidRootPart")
+        if not hrp then abortScan(); return end
+        local delta   = hrp.Position - cam.CFrame.Position
+        local ang     = math.acos(math.clamp(delta.Unit:Dot(cam.CFrame.LookVector),-1,1))
+        if delta.Magnitude >= 22 or ang >= 0.384 then abortScan(); return end
+        if now - scanState.startedAt >= 2.5 then
+            pcall(scannerRemote.FireServer, scannerRemote, "Finish", cam.CFrame.Position, cam.CFrame.LookVector)
+            scanState.active=false; task.delay(4, function() scanBusy=false end)
+        end
+        return
+    end
+
+    if scanBusy then return end
+
+    -- Phase 1: pick target
+    local best, bestScore = nil, -1
     for model in pairs(models) do
-        if not scanTried[model] then
-            local hrp = basePart(model, "HumanoidRootPart")
+        if not scanTried[model] and not scanResult[model] then
+            local hrp = basePart(model,"HumanoidRootPart")
             if hrp then
                 local delta = hrp.Position - cam.CFrame.Position
-                if delta.Magnitude < 22 and math.acos(math.clamp(delta.Unit:Dot(cam.CFrame.LookVector), -1, 1)) < 0.384 then
-                    local entry = current[model]; local sc = entry and entry.level or 0
-                    if sc > bestScore then bestScore = sc; bestModel = model end
+                local ang   = math.acos(math.clamp(delta.Unit:Dot(cam.CFrame.LookVector),-1,1))
+                if delta.Magnitude < 22 and ang < 0.384 then
+                    local e  = current[model]; local sc = e and e.score or 0
+                    if sc > bestScore then bestScore=sc; best=model end
                 end
             end
         end
     end
-    
-    if bestModel then
-        scanBusy = true; scanTried[bestModel] = true
-        task.spawn(function()
-            pcall(scannerRemote.FireServer, scannerRemote, "Start", bestModel, cam.CFrame.Position, cam.CFrame.LookVector)
-            task.wait(2.5)
-            pcall(scannerRemote.FireServer, scannerRemote, "Finish", cam.CFrame.Position, cam.CFrame.LookVector)
-            task.wait(1); scanBusy = false
-        end)
-    end
-end
-
-local function tryShoot()
-    if not state.autoShoot or not canShoot() or scanBusy then return end
-    if os.clock() - lastShot < 0.8 then return end
-    local best, bestLevel = nil, 0
-    for subject, e in pairs(current) do
-        if e.level == 3 and (os.clock() - e.since) > 0.5 then
-            if e.level > bestLevel then best, bestLevel = e, e.level end
-        end
-    end
     if not best then return end
-    local remote = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("Fire")
-    if not remote then return end
-    local part = best.subject:FindFirstChild("Head") or best.subject:FindFirstChild("HumanoidRootPart")
-    if part then
-        local origin = Workspace.CurrentCamera.CFrame.Position
-        local dir = (part.Position - origin).Unit
-        pcall(function() remote:FireServer(origin, dir) end)
-        lastShot = os.clock(); best.since = os.clock() + 2
+
+    local ok = pcall(scannerRemote.FireServer, scannerRemote, "Start", best, cam.CFrame.Position, cam.CFrame.LookVector)
+    if ok then
+        scanState.active=true; scanState.model=best; scanState.startedAt=now
+        scanBusy=true; scanTried[best]=true
     end
 end
 
-local function syncEsp()
-    for subject, obj in pairs(espObjects) do
-        if not state.esp or not current[subject] or not subject.Parent then obj.Highlight:Destroy(); obj.Billboard:Destroy(); espObjects[subject] = nil end
-    end
-    if not state.esp then return end
-    
-    for subject, e in pairs(current) do
-        if not espObjects[subject] then
-            local hl = Instance.new("Highlight"); hl.Adornee = subject; hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop; hl.Parent = gui
-            local bb = Instance.new("BillboardGui"); bb.Adornee = subject:FindFirstChild("Head") or subject; bb.AlwaysOnTop = true; bb.Size = UDim2.fromOffset(250, 60); bb.StudsOffset = Vector3.new(0, 3, 0); bb.Parent = gui
-            local txt = Instance.new("TextLabel"); txt.Size = UDim2.fromScale(1,1); txt.BackgroundTransparency = 1; txt.TextStrokeTransparency = 0; txt.Font = Enum.Font.GothamBold; txt.TextSize = 14; txt.TextWrapped = true; txt.Parent = bb
-            espObjects[subject] = { Highlight = hl, Billboard = bb, Text = txt }
-        end
-        
-        local obj = espObjects[subject]
-        local color = Color3.fromRGB(255, 255, 0) -- Low (Yellow)
-        if e.level == 2 then color = Color3.fromRGB(255, 150, 0) -- Moderate (Orange)
-        elseif e.level == 3 then color = Color3.fromRGB(255, 40, 40) -- High (Red)
-        end
-        
-        obj.Highlight.FillColor = color
-        obj.Highlight.OutlineColor = color
-        obj.Text.TextColor3 = color
-        
-        local reasonStrings = {}
-        for reason, _ in pairs(e.reasons) do table.insert(reasonStrings, reason) end
-        obj.Text.Text = table.concat(reasonStrings, " + ")
-    end
+-- ════════════════════════════════════════════════════════════
+-- RESET
+-- ════════════════════════════════════════════════════════════
+local function resetRun()
+    for k in pairs(baselines)         do baselines[k]=nil         end
+    for k in pairs(propWeldBaselines) do propWeldBaselines[k]=nil end
+    for k in pairs(modelChildBaseline)do modelChildBaseline[k]=nil end
+    for k in pairs(faceChangeTrack)   do faceChangeTrack[k]=nil   end
+    for k in pairs(stutterTrack)      do stutterTrack[k]=nil      end
+    for k in pairs(animFreezeTrack)   do animFreezeTrack[k]=nil   end
+    for k in pairs(preDark)           do preDark[k]=nil           end
+    for k in pairs(scanResult)        do scanResult[k]=nil        end
+    for k in pairs(scanTried)         do scanTried[k]=nil         end
+    current={}; darkFrozen=false; eventName=nil
+    scanBusy=false; scanState.active=false; scanState.model=nil
 end
 
--- ═══════════════════════════════════════════════════
--- UI & KEY SYSTEM
--- ═══════════════════════════════════════════════════
-local THEME = {
-    BG = Color3.fromRGB(15, 15, 20), Panel = Color3.fromRGB(25, 25, 30), Red = Color3.fromRGB(220, 40, 40), RedGlow = Color3.fromRGB(255, 80, 80),
-    Text = Color3.fromRGB(255, 255, 255), TextDim = Color3.fromRGB(160, 160, 170), Green = Color3.fromRGB(0, 200, 100), ToggleOff = Color3.fromRGB(50, 50, 60),
-}
-local HEADER_IMAGE = "rbxassetid://78841768689548"
-local FLOATING_IMAGE = "rbxassetid://92620158630208"
-
-local ANOMALY_LIST = {
-    {Name="Owl Neck", Clue="Some necks turn further than they should."}, {Name="The Stretcher", Clue="Watch the gap between collar and head."},
-    {Name="Folded Man", Clue="Legs belong on the floor."}, {Name="Backhand", Clue="Shoulders only bend one way."},
-    {Name="The Twitcher", Clue="Nervous? Or broken?"}, {Name="The Watcher", Clue="It only moves when you look away."},
-    {Name="Copycat", Clue="Turn your head. Does someone follow?"}, {Name="Wrong Screen", Clue="Who reads a screen facing away?"},
-    {Name="Lag", Clue="Reality skips a frame."}, {Name="Seat Thief", Clue="Weren't they sitting somewhere else?"},
-    {Name="The Grin", Clue="Faces don't appear out of nowhere."}, {Name="Levitator", Clue="Everyone sits on the seat. Almost."},
-    {Name="Long Reach", Clue="Count where the fingertips end."}, {Name="The Murmur", Clue="Nobody here is talking. Listen anyway."},
-    {Name="Cold Skin", Clue="Some passengers look drained of life."}, {Name="No Reflection", Clue="Everyone shows up in the glass. Almost."},
-    {Name="Caller ID", Clue="Look at what's on their screen."}, {Name="Wrong Way Up", Clue="Which end goes to the ear?"},
-    {Name="Bottomless Cup", Clue="That's a very long sip."}, {Name="Endless Lunch", Clue="Every other sandwich gets smaller."},
-    {Name="Boneless Grip", Clue="Hands hold poles. They don't wrap."}, {Name="Phantom Watch", Clue="Checking the time on what?"},
-    {Name="Long Grief", Clue="Hands should stay on the head."}, {Name="Bottomless Bag", Clue="How deep does that bag go?"},
-    {Name="Through and Through", Clue="Folded hands rest on the stomach."}, {Name="Familiar Handwriting", Clue="Read what they're writing."},
-    {Name="Self-Reading Paper", Clue="Pages need hands to turn."}, {Name="Click Click Click", Clue="Get close. Listen to the pen."},
-    {Name="Weightless Read", Clue="Books rest in hands."}, {Name="Breathing Luggage", Clue="Bags don't breathe."},
-    {Name="Look Up", Clue="Staring at the ceiling is fine."}, {Name="Dead Asleep", Clue="Heads nod. They don't fall."},
-    {Name="Bad Playlist", Clue="What are they listening to?"}, {Name="Straight Reflection", Clue="Asleep in the seat, awake in glass."},
-    {Name="Back of the Head", Clue="Check the reflection behind them."}, {Name="Wandering Face", Clue="Faces stay on the front of heads."},
-    {Name="Ear to Ear", Clue="Some smiles go too far."}, {Name="Sudden Stare", Clue="A head snaps toward you."},
-    {Name="Neck Out", Clue="Heads stay on top of necks."}, {Name="Watching Glass", Clue="Their reflection is looking at you."},
-    {Name="Glass Face", Clue="A face in the window."}, {Name="Extra Hand", Clue="Count the arms."},
-    {Name="Wrong Knees", Clue="Knees bend one way."}, {Name="Loose Wrist", Clue="Watch the hands closely."},
-    {Name="Wrong Way Round", Clue="Seats face one way."}, {Name="Uneven", Clue="One arm and one leg are longer."},
-    {Name="Out of Body", Clue="Something keeps trying to leave them."}, {Name="Night Stand", Clue="Watch them when the lights die."},
-    {Name="Afterglow", Clue="Nobody should be visible in the dark."}, {Name="Night Eyes", Clue="Look for glowing eyes."},
-    {Name="Shuffle", Clue="Memorize poses before the blackout."}, {Name="Off Beat", Clue="67 event. One can't do the gesture."},
-    {Name="The Runner", Clue="RUN event. Back off, turn, shoot."}, {Name="Ceiling Crawler", Clue="Empty or not? Look up."},
-    {Name="Fare Dodger", Clue="Watch who the conductor stops at."}, {Name="The Ambush", Clue="Shoot the one that lunges."},
-    {Name="Hitchhiker", Clue="Shoot the body it is in right now."}, {Name="Loose End", Clue="Shoot it before the timer runs out."},
-    {Name="Dead Stop", Clue="Mash to get up, then shoot."}, {Name="Uninvited", Clue="Who isn't clapping?"},
-    {Name="Misprint", Clue="Spot the one difference."}, {Name="Light Sleeper", Clue="Watch their heads."},
-    {Name="Still Breathing", Clue="One chest still moves."}, {Name="Doppelganger", Clue="That face looks familiar."},
-    {Name="Display Model", Clue="One mannequin is breathing."}, {Name="Tall Order", Clue="Check how tall the heads are."},
-    {Name="Carry-On", Clue="Watch the bags."}, {Name="Live Feed", Clue="Peek at the phones."},
-    {Name="Leg Swap", Clue="Watch the crossed legs."}, {Name="Wrong End", Clue="How are the pens held?"},
-    {Name="Balloon Head", Clue="One head swells."}, {Name="See-Through", Clue="Look through the passengers."},
-    {Name="Upside Cup", Clue="Check how the cups are held."},
-}
-
+-- ════════════════════════════════════════════════════════════
+-- MAIN UI
+-- ════════════════════════════════════════════════════════════
 local function buildMainUI()
-    local pg = LocalPlayer:WaitForChild("PlayerGui")
+    local pg  = LocalPlayer:WaitForChild("PlayerGui")
     local old = pg:FindFirstChild("UndocallsHub"); if old then old:Destroy() end
-    gui = Instance.new("ScreenGui"); gui.Name = "UndocallsHub"; gui.ResetOnSpawn = false; gui.DisplayOrder = 999999; gui.Parent = pg
+    gui = Instance.new("ScreenGui")
+    gui.Name="UndocallsHub"; gui.ResetOnSpawn=false; gui.DisplayOrder=999999; gui.Parent=pg
 
-    local main = Instance.new("Frame"); main.Size = UDim2.fromOffset(520, 340); main.Position = UDim2.new(0.5, -260, 0.5, -170); main.BackgroundColor3 = THEME.BG; main.Parent = gui; main.Visible = false
-    Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
-    local stroke = Instance.new("UIStroke", main); stroke.Color = THEME.Red; stroke.Thickness = 1.5
+    -- main frame
+    local main = Instance.new("Frame")
+    main.Size=UDim2.fromOffset(520,340); main.Position=UDim2.new(0.5,-260,0.5,-170)
+    main.BackgroundColor3=THEME.BG; main.Visible=false; main.Parent=gui
+    Instance.new("UICorner",main).CornerRadius=UDim.new(0,12)
+    local stroke=Instance.new("UIStroke",main); stroke.Color=THEME.Red; stroke.Thickness=1.5
 
-    local topBar = Instance.new("Frame"); topBar.Size = UDim2.new(1, 0, 0, 65); topBar.BackgroundColor3 = THEME.Panel; topBar.Parent = main
-    Instance.new("UICorner", topBar).CornerRadius = UDim.new(0, 12)
-    local topFill = Instance.new("Frame"); topFill.Size = UDim2.new(1, 0, 0.5, 0); topFill.Position = UDim2.new(0, 0, 0.5, 0); topFill.BackgroundColor3 = THEME.Panel; topFill.BorderSizePixel = 0; topFill.Parent = topBar
-    
-    local hImg = Instance.new("ImageLabel"); hImg.Size = UDim2.fromOffset(45, 45); hImg.Position = UDim2.fromOffset(10, 10); hImg.BackgroundTransparency = 1; hImg.Image = HEADER_IMAGE; hImg.Parent = topBar
-    Instance.new("UICorner", hImg).CornerRadius = UDim.new(1, 0)
-    
-    local title = Instance.new("TextLabel"); title.Size = UDim2.new(1, -70, 1, 0); title.Position = UDim2.fromOffset(65, 0); title.BackgroundTransparency = 1; title.Text = "UNDOCALLS HUB V7\nTHREAT DETECTION"; title.TextXAlignment = Enum.TextXAlignment.Left; title.Font = Enum.Font.GothamBold; title.TextSize = 16; title.TextColor3 = THEME.Text; title.Parent = topBar
+    -- top bar
+    local topBar=Instance.new("Frame"); topBar.Size=UDim2.new(1,0,0,65); topBar.BackgroundColor3=THEME.Panel; topBar.Parent=main
+    Instance.new("UICorner",topBar).CornerRadius=UDim.new(0,12)
+    local topFill=Instance.new("Frame"); topFill.Size=UDim2.new(1,0,0.5,0); topFill.Position=UDim2.new(0,0,0.5,0); topFill.BackgroundColor3=THEME.Panel; topFill.BorderSizePixel=0; topFill.Parent=topBar
 
-    local floatBtn = Instance.new("ImageButton"); floatBtn.Size = UDim2.fromOffset(55, 55); floatBtn.Position = UDim2.new(0, 20, 0.5, -27.5); floatBtn.BackgroundColor3 = THEME.Red; floatBtn.Image = FLOATING_IMAGE; floatBtn.Parent = gui; floatBtn.Visible = false
-    Instance.new("UICorner", floatBtn).CornerRadius = UDim.new(1, 0)
-    local fStroke = Instance.new("UIStroke", floatBtn); fStroke.Color = THEME.RedGlow; fStroke.Thickness = 2
+    local hImg=Instance.new("ImageLabel"); hImg.Size=UDim2.fromOffset(45,45); hImg.Position=UDim2.fromOffset(10,10); hImg.BackgroundTransparency=1; hImg.Image=HEADER_IMAGE; hImg.Parent=topBar
+    Instance.new("UICorner",hImg).CornerRadius=UDim.new(1,0)
 
-    local close = Instance.new("TextButton"); close.Size = UDim2.fromOffset(30, 30); close.Position = UDim2.new(1, -40, 0, 17.5); close.BackgroundTransparency = 1; close.Text = "X"; close.TextColor3 = THEME.TextDim; close.Font = Enum.Font.GothamBold; close.TextSize = 15; close.Parent = topBar
-    close.MouseEnter:Connect(function() TweenService:Create(close, TweenInfo.new(0.2), {TextColor3 = THEME.Red}):Play() end)
-    close.MouseLeave:Connect(function() TweenService:Create(close, TweenInfo.new(0.2), {TextColor3 = THEME.TextDim}):Play() end)
-    close.MouseButton1Click:Connect(function() main.Visible = false; floatBtn.Visible = true end)
-    floatBtn.MouseButton1Click:Connect(function() main.Visible = true; floatBtn.Visible = false end)
+    local title=Instance.new("TextLabel"); title.Size=UDim2.new(1,-70,1,0); title.Position=UDim2.fromOffset(65,0); title.BackgroundTransparency=1; title.Text="UNDOCALLS HUB\nFINAL EDITION"; title.TextXAlignment=Enum.TextXAlignment.Left; title.Font=Enum.Font.GothamBold; title.TextSize=16; title.TextColor3=THEME.Text; title.Parent=topBar
 
-    local side = Instance.new("Frame"); side.Size = UDim2.new(0, 140, 1, -65); side.Position = UDim2.new(0, 0, 0, 65); side.BackgroundColor3 = THEME.Panel; side.Parent = main
-    Instance.new("UICorner", side).CornerRadius = UDim.new(0, 12)
-    local content = Instance.new("Frame"); content.Size = UDim2.new(1, -140, 1, -65); content.Position = UDim2.fromOffset(140, 65); content.BackgroundTransparency = 1; content.Parent = main
+    -- float button (shows when GUI closed)
+    local floatBtn=Instance.new("ImageButton"); floatBtn.Size=UDim2.fromOffset(55,55); floatBtn.Position=UDim2.new(0,20,0.5,-27.5); floatBtn.BackgroundColor3=THEME.Red; floatBtn.Image=FLOATING_IMAGE; floatBtn.Parent=gui; floatBtn.Visible=false
+    Instance.new("UICorner",floatBtn).CornerRadius=UDim.new(1,0)
+    local fStroke=Instance.new("UIStroke",floatBtn); fStroke.Color=THEME.RedGlow; fStroke.Thickness=2
 
-    local pageMain = Instance.new("Frame"); pageMain.Size = UDim2.fromScale(1,1); pageMain.BackgroundTransparency = 1; pageMain.Parent = content
-    local pageAnomalies = Instance.new("Frame"); pageAnomalies.Size = UDim2.fromScale(1,1); pageAnomalies.BackgroundTransparency = 1; pageAnomalies.Visible = false; pageAnomalies.Parent = content
-    local pageMisc = Instance.new("Frame"); pageMisc.Size = UDim2.fromScale(1,1); pageMisc.BackgroundTransparency = 1; pageMisc.Visible = false; pageMisc.Parent = content
+    local close=Instance.new("TextButton"); close.Size=UDim2.fromOffset(30,30); close.Position=UDim2.new(1,-40,0,17.5); close.BackgroundTransparency=1; close.Text="X"; close.TextColor3=THEME.TextDim; close.Font=Enum.Font.GothamBold; close.TextSize=15; close.Parent=topBar
+    close.MouseEnter:Connect(function() TweenService:Create(close,TweenInfo.new(0.2),{TextColor3=THEME.Red}):Play() end)
+    close.MouseLeave:Connect(function() TweenService:Create(close,TweenInfo.new(0.2),{TextColor3=THEME.TextDim}):Play() end)
+    close.MouseButton1Click:Connect(function() main.Visible=false; floatBtn.Visible=true end)
+    floatBtn.MouseButton1Click:Connect(function() main.Visible=true; floatBtn.Visible=false end)
 
-    local function switchPage(p) pageMain.Visible = p == "main"; pageAnomalies.Visible = p == "anomalies"; pageMisc.Visible = p == "misc" end
+    -- sidebar
+    local side=Instance.new("Frame"); side.Size=UDim2.new(0,140,1,-65); side.Position=UDim2.new(0,0,0,65); side.BackgroundColor3=THEME.Panel; side.Parent=main
+    Instance.new("UICorner",side).CornerRadius=UDim.new(0,12)
+    local content=Instance.new("Frame"); content.Size=UDim2.new(1,-140,1,-65); content.Position=UDim2.fromOffset(140,65); content.BackgroundTransparency=1; content.Parent=main
+
+    local pageMain=Instance.new("Frame"); pageMain.Size=UDim2.fromScale(1,1); pageMain.BackgroundTransparency=1; pageMain.Parent=content
+    local pageAnomalies=Instance.new("Frame"); pageAnomalies.Size=UDim2.fromScale(1,1); pageAnomalies.BackgroundTransparency=1; pageAnomalies.Visible=false; pageAnomalies.Parent=content
+    local pageMisc=Instance.new("Frame"); pageMisc.Size=UDim2.fromScale(1,1); pageMisc.BackgroundTransparency=1; pageMisc.Visible=false; pageMisc.Parent=content
+
+    local function switchPage(p)
+        pageMain.Visible=p=="main"; pageAnomalies.Visible=p=="anomalies"; pageMisc.Visible=p=="misc"
+    end
     local function navBtn(txt, y, cb)
-        local b = Instance.new("TextButton"); b.Size = UDim2.new(1, -20, 0, 40); b.Position = UDim2.fromOffset(10, y); b.BackgroundColor3 = THEME.BG; b.Text = txt; b.TextColor3 = THEME.TextDim; b.Font = Enum.Font.GothamBold; b.TextSize = 13; b.Parent = side
-        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
-        b.MouseEnter:Connect(function() if b.BackgroundColor3 == THEME.BG then TweenService:Create(b, TweenInfo.new(0.2), {BackgroundColor3 = THEME.Panel}):Play() end end)
-        b.MouseLeave:Connect(function() if b.BackgroundColor3 == THEME.Panel then TweenService:Create(b, TweenInfo.new(0.2), {BackgroundColor3 = THEME.BG}):Play() end end)
+        local b=Instance.new("TextButton"); b.Size=UDim2.new(1,-20,0,40); b.Position=UDim2.fromOffset(10,y); b.BackgroundColor3=THEME.BG; b.Text=txt; b.TextColor3=THEME.TextDim; b.Font=Enum.Font.GothamBold; b.TextSize=13; b.Parent=side
+        Instance.new("UICorner",b).CornerRadius=UDim.new(0,8)
+        b.MouseEnter:Connect(function() if b.BackgroundColor3==THEME.BG then TweenService:Create(b,TweenInfo.new(0.2),{BackgroundColor3=THEME.Panel}):Play() end end)
+        b.MouseLeave:Connect(function() if b.BackgroundColor3==THEME.Panel then TweenService:Create(b,TweenInfo.new(0.2),{BackgroundColor3=THEME.BG}):Play() end end)
         b.MouseButton1Click:Connect(function()
-            for _, child in ipairs(side:GetChildren()) do if child:IsA("TextButton") then child.BackgroundColor3 = THEME.BG; child.TextColor3 = THEME.TextDim end end
-            b.BackgroundColor3 = THEME.Red; b.TextColor3 = THEME.Text; cb()
+            for _, ch in ipairs(side:GetChildren()) do if ch:IsA("TextButton") then ch.BackgroundColor3=THEME.BG; ch.TextColor3=THEME.TextDim end end
+            b.BackgroundColor3=THEME.Red; b.TextColor3=THEME.Text; cb()
         end)
         return b
     end
-    local mbtn = navBtn("Main", 10, function() switchPage("main") end); mbtn.BackgroundColor3 = THEME.Red; mbtn.TextColor3 = THEME.Text
-    navBtn("Anomalies", 60, function() switchPage("anomalies") end)
-    navBtn("Misc", 110, function() switchPage("misc") end)
+    local mb=navBtn("Main",10,function() switchPage("main") end); mb.BackgroundColor3=THEME.Red; mb.TextColor3=THEME.Text
+    navBtn("Anomalies",60,function() switchPage("anomalies") end)
+    navBtn("Misc",110,function() switchPage("misc") end)
 
+    -- toggle factory
     local function makeToggle(name, y, getter, setter, parent)
-        local row = Instance.new("Frame"); row.Size = UDim2.new(1, -20, 0, 45); row.Position = UDim2.fromOffset(10, y); row.BackgroundColor3 = THEME.Panel; row.Parent = parent
-        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
-        local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.new(1, -60, 1, 0); lbl.Position = UDim2.fromOffset(15, 0); lbl.BackgroundTransparency = 1; lbl.Text = name; lbl.TextColor3 = THEME.Text; lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 13; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = row
-        local toggleBg = Instance.new("Frame"); toggleBg.Size = UDim2.fromOffset(44, 22); toggleBg.Position = UDim2.new(1, -54, 0.5, -11); toggleBg.BackgroundColor3 = getter() and THEME.Green or THEME.ToggleOff; toggleBg.Parent = row
-        Instance.new("UICorner", toggleBg).CornerRadius = UDim.new(1, 0)
-        local knob = Instance.new("Frame"); knob.Size = UDim2.fromOffset(18, 18); knob.Position = getter() and UDim2.new(1, -20, 0.5, -9) or UDim2.new(0, 2, 0.5, -9); knob.BackgroundColor3 = THEME.Text; knob.Parent = toggleBg
-        Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
-        local btn = Instance.new("TextButton"); btn.Size = UDim2.new(1,0,1,0); btn.BackgroundTransparency = 1; btn.Text = ""; btn.Parent = row
-        btn.MouseButton1Click:Connect(function() setter(not getter()); TweenService:Create(toggleBg, TweenInfo.new(0.2), {BackgroundColor3 = getter() and THEME.Green or THEME.ToggleOff}):Play(); TweenService:Create(knob, TweenInfo.new(0.2), {Position = getter() and UDim2.new(1, -20, 0.5, -9) or UDim2.new(0, 2, 0.5, -9)}):Play() end)
+        local row=Instance.new("Frame"); row.Size=UDim2.new(1,-20,0,45); row.Position=UDim2.fromOffset(10,y); row.BackgroundColor3=THEME.Panel; row.Parent=parent
+        Instance.new("UICorner",row).CornerRadius=UDim.new(0,8)
+        local lbl=Instance.new("TextLabel"); lbl.Size=UDim2.new(1,-60,1,0); lbl.Position=UDim2.fromOffset(15,0); lbl.BackgroundTransparency=1; lbl.Text=name; lbl.TextColor3=THEME.Text; lbl.Font=Enum.Font.GothamBold; lbl.TextSize=13; lbl.TextXAlignment=Enum.TextXAlignment.Left; lbl.Parent=row
+        local bg=Instance.new("Frame"); bg.Size=UDim2.fromOffset(44,22); bg.Position=UDim2.new(1,-54,0.5,-11); bg.BackgroundColor3=getter() and THEME.Green or THEME.ToggleOff; bg.Parent=row
+        Instance.new("UICorner",bg).CornerRadius=UDim.new(1,0)
+        local knob=Instance.new("Frame"); knob.Size=UDim2.fromOffset(18,18); knob.Position=getter() and UDim2.new(1,-20,0.5,-9) or UDim2.new(0,2,0.5,-9); knob.BackgroundColor3=THEME.Text; knob.Parent=bg
+        Instance.new("UICorner",knob).CornerRadius=UDim.new(1,0)
+        local btn=Instance.new("TextButton"); btn.Size=UDim2.new(1,0,1,0); btn.BackgroundTransparency=1; btn.Text=""; btn.Parent=row
+        btn.MouseButton1Click:Connect(function()
+            setter(not getter())
+            TweenService:Create(bg,TweenInfo.new(0.2),{BackgroundColor3=getter() and THEME.Green or THEME.ToggleOff}):Play()
+            TweenService:Create(knob,TweenInfo.new(0.2),{Position=getter() and UDim2.new(1,-20,0.5,-9) or UDim2.new(0,2,0.5,-9)}):Play()
+        end)
     end
 
-    makeToggle("Auto-Scan", 10, function() return state.autoScan end, function(v) state.autoScan = v end, pageMain)
-    makeToggle("Find Anomaly (ESP)", 65, function() return state.esp end, function(v) state.esp = v end, pageMain)
-    makeToggle("Auto-Shoot", 120, function() return state.autoShoot end, function(v) state.autoShoot = v end, pageMain)
+    -- Main page toggles  (Auto-Shoot REMOVED per request)
+    makeToggle("Auto-Scan",  10, function() return state.autoScan end, function(v) state.autoScan=v  end, pageMain)
+    makeToggle("ESP (Find Anomaly)", 65, function() return state.esp     end, function(v) state.esp=v      end, pageMain)
 
-    local scroller = Instance.new("ScrollingFrame"); scroller.Size = UDim2.new(1, -20, 0, 245); scroller.Position = UDim2.fromOffset(10, 10); scroller.BackgroundColor3 = THEME.Panel; scroller.BorderSizePixel = 0; scroller.CanvasSize = UDim2.fromOffset(0, #ANOMALY_LIST * 30); scroller.ScrollBarThickness = 3; scroller.ScrollBarImageColor3 = THEME.Red; scroller.Parent = pageAnomalies
-    Instance.new("UICorner", scroller).CornerRadius = UDim.new(0, 8)
-    for i, anom in ipairs(ANOMALY_LIST) do
-        local f = Instance.new("Frame"); f.Size = UDim2.new(1, 0, 0, 30); f.Position = UDim2.fromOffset(0, (i-1)*30); f.BackgroundTransparency = 1; f.Parent = scroller
-        local t = Instance.new("TextLabel"); t.Size = UDim2.fromScale(1,1); t.BackgroundTransparency = 1; t.Text = "• " .. anom.Name .. " - " .. anom.Clue; t.TextColor3 = THEME.TextDim; t.Font = Enum.Font.Gotham; t.TextSize = 11; t.TextXAlignment = Enum.TextXAlignment.Left; t.TextTruncate = Enum.TextTruncate.AtEnd; t.Parent = f
-    end
-
-    makeToggle("FPS Boost", 10, function() return state.fpsBoost end, function(v) state.fpsBoost = v; if v then Lighting.GlobalShadows = false; Lighting.FogEnd = 100000; for _, obj in ipairs(workspace:GetDescendants()) do if obj:IsA("ParticleEmitter") or obj:IsA("Smoke") or obj:IsA("Fire") then obj.Enabled = false end end end end, pageMisc)
-    makeToggle("Anti-Kick", 65, function() return state.antiKick end, function(v) state.antiKick = v; if v then LocalPlayer.Kick = function() end end end, pageMisc)
-
-    local dragging, dragInput, dragStart, startPos
-    topBar.InputBegan:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = true; dragStart = input.Position; startPos = main.Position; input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end) end end)
-    topBar.InputChanged:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end end)
-    UserInputService.InputChanged:Connect(function(input) if input == dragInput and dragging then local delta = input.Position - dragStart; main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y) end end)
-
-    espFolder = Instance.new("Folder"); espFolder.Name = "FTA_ESP"; espFolder.Parent = pg
-
-    local function checkGameState()
-        if LocalPlayer:GetAttribute("InRun") == true then main.Visible = true
-        else main.Visible = false; pcall(StarterGui.SetCore, StarterGui, "SendNotification", {Title = "Wait", Text = "Please start the game in the lobby.", Duration = 3}) end
-    end
-    checkGameState()
-    LocalPlayer:GetAttributeChangedSignal("InRun"):Connect(checkGameState)
-end
-
-local function buildKeyUI()
-    local pg = LocalPlayer:WaitForChild("PlayerGui")
-    local old = pg:FindFirstChild("UndocallsKey"); if old then old:Destroy() end
-    local keyGui = Instance.new("ScreenGui"); keyGui.Name = "UndocallsKey"; keyGui.ResetOnSpawn = false; keyGui.DisplayOrder = 999999; keyGui.Parent = pg
-
-    local keyFrame = Instance.new("Frame"); keyFrame.Size = UDim2.fromOffset(400, 220); keyFrame.Position = UDim2.new(0.5, -200, 0.5, -110); keyFrame.BackgroundColor3 = THEME.BG; keyFrame.Parent = keyGui
-    Instance.new("UICorner", keyFrame).CornerRadius = UDim.new(0, 12)
-    local kStroke = Instance.new("UIStroke", keyFrame); kStroke.Color = THEME.Red; kStroke.Thickness = 2
-
-    local kImg = Instance.new("ImageLabel"); kImg.Size = UDim2.fromOffset(60, 60); kImg.Position = UDim2.new(0.5, -30, 0, 20); kImg.BackgroundTransparency = 1; kImg.Image = HEADER_IMAGE; kImg.Parent = keyFrame
-    Instance.new("UICorner", kImg).CornerRadius = UDim.new(1, 0)
-
-    local kTitle = Instance.new("TextLabel"); kTitle.Size = UDim2.new(1, 0, 0, 30); kTitle.Position = UDim2.new(0, 0, 0, 85); kTitle.BackgroundTransparency = 1; kTitle.Text = "UNDOCALLS KEY SYSTEM"; kTitle.Font = Enum.Font.GothamBold; kTitle.TextSize = 16; kTitle.TextColor3 = THEME.Text; kTitle.Parent = keyFrame
-
-    local kBox = Instance.new("TextBox"); kBox.Size = UDim2.new(0.8, 0, 0, 38); kBox.Position = UDim2.new(0.1, 0, 0, 120); kBox.BackgroundColor3 = THEME.Panel; kBox.Text = ""; kBox.PlaceholderText = "UNDC-XXXX-XXXX..."; kBox.TextColor3 = THEME.Text; kBox.Font = Enum.Font.Gotham; kBox.Parent = keyFrame
-    Instance.new("UICorner", kBox).CornerRadius = UDim.new(0, 6)
-    local kbStroke = Instance.new("UIStroke", kBox); kbStroke.Color = THEME.ToggleOff; kbStroke.Thickness = 1
-
-    local submitBtn = Instance.new("TextButton"); submitBtn.Size = UDim2.new(0.38, 0, 0, 38); submitBtn.Position = UDim2.new(0.1, 0, 0, 170); submitBtn.BackgroundColor3 = THEME.Red; submitBtn.Text = "Submit"; submitBtn.TextColor3 = THEME.Text; submitBtn.Font = Enum.Font.GothamBold; submitBtn.Parent = keyFrame
-    Instance.new("UICorner", submitBtn).CornerRadius = UDim.new(0, 6)
-
-    local getKeyBtn = Instance.new("TextButton"); getKeyBtn.Size = UDim2.new(0.38, 0, 0, 38); getKeyBtn.Position = UDim2.new(0.52, 0, 0, 170); getKeyBtn.BackgroundColor3 = THEME.Panel; getKeyBtn.Text = "Get Key"; getKeyBtn.TextColor3 = THEME.Text; getKeyBtn.Font = Enum.Font.GothamBold; getKeyBtn.Parent = keyFrame
-    Instance.new("UICorner", getKeyBtn).CornerRadius = UDim.new(0, 6)
-    local gkStroke = Instance.new("UIStroke", getKeyBtn); gkStroke.Color = THEME.Red; gkStroke.Thickness = 1
-
-    getKeyBtn.MouseEnter:Connect(function() TweenService:Create(getKeyBtn, TweenInfo.new(0.2), {BackgroundColor3 = THEME.Red}):Play() end)
-    getKeyBtn.MouseLeave:Connect(function() TweenService:Create(getKeyBtn, TweenInfo.new(0.2), {BackgroundColor3 = THEME.Panel}):Play() end)
-
-    getKeyBtn.MouseButton1Click:Connect(function()
-        if setclipboard then pcall(function() setclipboard(DISCORD_LINK) end) end
-        pcall(StarterGui.SetCore, StarterGui, "SendNotification", {Title = "Discord Link Copied", Text = "Paste in browser: " .. DISCORD_LINK, Duration = 8})
+    -- status label on main page
+    local statusLbl=Instance.new("TextLabel"); statusLbl.Size=UDim2.new(1,-20,0,30); statusLbl.Position=UDim2.fromOffset(10,120); statusLbl.BackgroundTransparency=1; statusLbl.Text="Flagged: 0  |  Scans: 0"; statusLbl.TextColor3=THEME.TextDim; statusLbl.Font=Enum.Font.Gotham; statusLbl.TextSize=12; statusLbl.TextXAlignment=Enum.TextXAlignment.Left; statusLbl.Parent=pageMain
+    RunService.Heartbeat:Connect(function()
+        if not pageMain.Visible then return end
+        local n=0; for _ in pairs(current) do n=n+1 end
+        local uses = scanUses()
+        statusLbl.Text = "Flagged: "..n.."   Scan uses: "..(uses==99 and "FREE" or tostring(uses))
     end)
 
-    submitBtn.MouseButton1Click:Connect(function()
-        if kBox.Text == VALID_KEY then
-            state.unlocked = true
-            pcall(function() writefile(KEY_FILE, VALID_KEY) end)
+    -- Anomalies page
+    local scroller=Instance.new("ScrollingFrame"); scroller.Size=UDim2.new(1,-20,1,-20); scroller.Position=UDim2.fromOffset(10,10); scroller.BackgroundColor3=THEME.Panel; scroller.BorderSizePixel=0; scroller.CanvasSize=UDim2.fromOffset(0,#ANOMALY_LIST*30); scroller.ScrollBarThickness=3; scroller.ScrollBarImageColor3=THEME.Red; scroller.Parent=pageAnomalies
+    Instance.new("UICorner",scroller).CornerRadius=UDim.new(0,8)
+    for i, anom in ipairs(ANOMALY_LIST) do
+        local f=Instance.new("Frame"); f.Size=UDim2.new(1,0,0,30); f.Position=UDim2.fromOffset(0,(i-1)*30); f.BackgroundTransparency=1; f.Parent=scroller
+        local t=Instance.new("TextLabel"); t.Size=UDim2.fromScale(1,1); t.BackgroundTransparency=1; t.Text="• "..anom.Name.." — "..anom.Clue; t.TextColor3=THEME.TextDim; t.Font=Enum.Font.Gotham; t.TextSize=11; t.TextXAlignment=Enum.TextXAlignment.Left; t.TextTruncate=Enum.TextTruncate.AtEnd; t.Parent=f
+    end
+
+    -- Misc page
+    makeToggle("FPS Boost", 10, function() return state.fpsBoost end, function(v)
+        state.fpsBoost=v
+        if v then
+            Lighting.GlobalShadows=false; Lighting.FogEnd=100000
+            for _, obj in ipairs(workspace:GetDescendants()) do
+                if obj:IsA("ParticleEmitter") or obj:IsA("Smoke") or obj:IsA("Fire") then obj.Enabled=false end
+            end
+        end
+    end, pageMisc)
+    makeToggle("Anti-Kick", 65, function() return state.antiKick end, function(v)
+        state.antiKick=v
+        if v then LocalPlayer.Kick=function() end end
+    end, pageMisc)
+
+    -- drag
+    local dragging, dragInput, dragStart, startPos
+    topBar.InputBegan:Connect(function(input)
+        if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+            dragging=true; dragStart=input.Position; startPos=main.Position
+            input.Changed:Connect(function() if input.UserInputState==Enum.UserInputState.End then dragging=false end end)
+        end
+    end)
+    topBar.InputChanged:Connect(function(input)
+        if input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch then dragInput=input end
+    end)
+    track(UserInputService.InputChanged:Connect(function(input)
+        if input==dragInput and dragging then
+            local delta=input.Position-dragStart
+            main.Position=UDim2.new(startPos.X.Scale,startPos.X.Offset+delta.X,startPos.Y.Scale,startPos.Y.Offset+delta.Y)
+        end
+    end))
+
+    -- keybind ] to reopen
+    track(UserInputService.InputBegan:Connect(function(inp, gpe)
+        if gpe then return end
+        if inp.KeyCode==Enum.KeyCode.RightBracket then main.Visible=not main.Visible; floatBtn.Visible=not main.Visible end
+    end))
+
+    -- show only in run
+    espFolder=Instance.new("Folder"); espFolder.Name="FTA_ESP"; espFolder.Parent=pg
+
+    local function checkGameState()
+        if LocalPlayer:GetAttribute("InRun")==true then main.Visible=true
+        else main.Visible=false; pcall(StarterGui.SetCore,StarterGui,"SendNotification",{Title="Wait",Text="Start a run first.",Duration=3}) end
+    end
+    checkGameState()
+    track(LocalPlayer:GetAttributeChangedSignal("InRun"):Connect(checkGameState))
+end
+
+-- ════════════════════════════════════════════════════════════
+-- KEY UI
+-- ════════════════════════════════════════════════════════════
+local function buildKeyUI()
+    local pg=LocalPlayer:WaitForChild("PlayerGui")
+    local old=pg:FindFirstChild("UndocallsKey"); if old then old:Destroy() end
+    local keyGui=Instance.new("ScreenGui"); keyGui.Name="UndocallsKey"; keyGui.ResetOnSpawn=false; keyGui.DisplayOrder=999999; keyGui.Parent=pg
+
+    local kf=Instance.new("Frame"); kf.Size=UDim2.fromOffset(400,220); kf.Position=UDim2.new(0.5,-200,0.5,-110); kf.BackgroundColor3=THEME.BG; kf.Parent=keyGui
+    Instance.new("UICorner",kf).CornerRadius=UDim.new(0,12)
+    local ks=Instance.new("UIStroke",kf); ks.Color=THEME.Red; ks.Thickness=2
+
+    local kimg=Instance.new("ImageLabel"); kimg.Size=UDim2.fromOffset(60,60); kimg.Position=UDim2.new(0.5,-30,0,20); kimg.BackgroundTransparency=1; kimg.Image=HEADER_IMAGE; kimg.Parent=kf
+    Instance.new("UICorner",kimg).CornerRadius=UDim.new(1,0)
+
+    local ktitle=Instance.new("TextLabel"); ktitle.Size=UDim2.new(1,0,0,30); ktitle.Position=UDim2.new(0,0,0,85); ktitle.BackgroundTransparency=1; ktitle.Text="UNDOCALLS KEY SYSTEM"; ktitle.Font=Enum.Font.GothamBold; ktitle.TextSize=16; ktitle.TextColor3=THEME.Text; ktitle.Parent=kf
+
+    local kbox=Instance.new("TextBox"); kbox.Size=UDim2.new(0.8,0,0,38); kbox.Position=UDim2.new(0.1,0,0,120); kbox.BackgroundColor3=THEME.Panel; kbox.Text=""; kbox.PlaceholderText="UNDC-XXXX-XXXX..."; kbox.TextColor3=THEME.Text; kbox.Font=Enum.Font.Gotham; kbox.Parent=kf
+    Instance.new("UICorner",kbox).CornerRadius=UDim.new(0,6)
+    local kbs=Instance.new("UIStroke",kbox); kbs.Color=THEME.ToggleOff; kbs.Thickness=1
+
+    local submit=Instance.new("TextButton"); submit.Size=UDim2.new(0.38,0,0,38); submit.Position=UDim2.new(0.1,0,0,170); submit.BackgroundColor3=THEME.Red; submit.Text="Submit"; submit.TextColor3=THEME.Text; submit.Font=Enum.Font.GothamBold; submit.Parent=kf
+    Instance.new("UICorner",submit).CornerRadius=UDim.new(0,6)
+
+    local getKey=Instance.new("TextButton"); getKey.Size=UDim2.new(0.38,0,0,38); getKey.Position=UDim2.new(0.52,0,0,170); getKey.BackgroundColor3=THEME.Panel; getKey.Text="Get Key"; getKey.TextColor3=THEME.Text; getKey.Font=Enum.Font.GothamBold; getKey.Parent=kf
+    Instance.new("UICorner",getKey).CornerRadius=UDim.new(0,6)
+    local gks=Instance.new("UIStroke",getKey); gks.Color=THEME.Red; gks.Thickness=1
+
+    getKey.MouseEnter:Connect(function() TweenService:Create(getKey,TweenInfo.new(0.2),{BackgroundColor3=THEME.Red}):Play() end)
+    getKey.MouseLeave:Connect(function() TweenService:Create(getKey,TweenInfo.new(0.2),{BackgroundColor3=THEME.Panel}):Play() end)
+    getKey.MouseButton1Click:Connect(function()
+        if setclipboard then pcall(function() setclipboard(DISCORD_LINK) end) end
+        pcall(StarterGui.SetCore,StarterGui,"SendNotification",{Title="Discord Copied",Text="Paste: "..DISCORD_LINK,Duration=8})
+    end)
+    submit.MouseButton1Click:Connect(function()
+        if kbox.Text==VALID_KEY then
+            state.unlocked=true
+            pcall(function() if writefile then writefile(KEY_FILE,VALID_KEY) end end)
             keyGui:Destroy()
-            pcall(StarterGui.SetCore, StarterGui, "SendNotification", {Title = "Success", Text = "Key Accepted", Duration = 3})
+            pcall(StarterGui.SetCore,StarterGui,"SendNotification",{Title="✓ Key Accepted",Text="Welcome to Undocalls.",Duration=3})
             buildMainUI()
         else
-            pcall(StarterGui.SetCore, StarterGui, "SendNotification", {Title = "Error", Text = "Invalid Key - Join Discord to get one", Duration = 4})
-            kBox.Text = ""
+            pcall(StarterGui.SetCore,StarterGui,"SendNotification",{Title="✗ Wrong Key",Text="Join Discord to get one.",Duration=4})
+            kbox.Text=""
         end
     end)
 end
 
--- ═══════════════════════════════════════════════════
+-- ════════════════════════════════════════════════════════════
 -- LIFECYCLE
--- ═══════════════════════════════════════════════════
+-- ════════════════════════════════════════════════════════════
 local function onAdded(inst)
     if inst:IsA("Humanoid") then
-        local m = inst.Parent
-        if m and m:IsA("Model") and m ~= LocalPlayer.Character and not Players:GetPlayerFromCharacter(m) then models[m] = inst end
+        local m=inst.Parent
+        if m and m:IsA("Model") and m~=LocalPlayer.Character and not Players:GetPlayerFromCharacter(m) then
+            models[m]=inst
+        end
     end
 end
+local function onRemoving(inst)
+    if inst:IsA("Humanoid") and inst.Parent then models[inst.Parent]=nil; trackers[inst.Parent]=nil end
+    models[inst]=nil; trackers[inst]=nil
+end
 
-function unload()
-    state.alive = false
+local function unload()
+    state.alive=false
     for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
-    for s, o in pairs(espObjects) do pcall(function() o.Highlight:Destroy(); o.Billboard:Destroy() end) end
+    for s, o in pairs(espObjects) do destroyEsp(o); espObjects[s]=nil end
     if espFolder then pcall(function() espFolder:Destroy() end) end
-    if gui then pcall(function() gui:Destroy() end) end
-    local pg = LocalPlayer:FindFirstChild("PlayerGui")
-    if pg then local k = pg:FindFirstChild("UndocallsKey"); if k then k:Destroy() end end
-    if ENV.__FTA_UNLOAD == unload then ENV.__FTA_UNLOAD = nil end
+    if gui       then pcall(function() gui:Destroy()       end) end
+    local pg=LocalPlayer:FindFirstChild("PlayerGui")
+    if pg then local k=pg:FindFirstChild("UndocallsKey"); if k then k:Destroy() end end
+    if ENV.__FTA_UNLOAD==unload then ENV.__FTA_UNLOAD=nil end
 end
-ENV.__FTA_UNLOAD = unload
+ENV.__FTA_UNLOAD=unload
 
-if keyVerified then
-    state.unlocked = true
-    buildMainUI()
-else
-    buildKeyUI()
-end
+-- boot
+if keyVerified then state.unlocked=true; buildMainUI()
+else buildKeyUI() end
 
 task.spawn(function()
-    local runs = Workspace:WaitForChild("Runs", 20)
+    local runs=Workspace:WaitForChild("Runs",20)
     if not state.alive or not runs then return end
-    runsFolder = runs
+    runsFolder=runs
     track(runs.DescendantAdded:Connect(onAdded))
+    track(runs.DescendantRemoving:Connect(onRemoving))
     for _, d in ipairs(runs:GetDescendants()) do onAdded(d) end
 end)
 
 task.spawn(function()
-    local remotes = ReplicatedStorage:WaitForChild("Remotes", 15)
+    local remotes=ReplicatedStorage:WaitForChild("Remotes",15)
     if not remotes or not state.alive then return end
-    local function hook(name, fn) local r = remotes:WaitForChild(name, 10); if r and r:IsA("RemoteEvent") and state.alive then track(r.OnClientEvent:Connect(fn)) end end
-    hook("Scanner", function(kind, result, target) if kind == "Result" and typeof(target) == "Instance" then scanResult[target] = result end end)
-    scannerRemote = remotes:FindFirstChild("Scanner")
+    local function hook(name, fn)
+        local r=remotes:WaitForChild(name,10)
+        if r and r:IsA("RemoteEvent") and state.alive then track(r.OnClientEvent:Connect(fn)) end
+    end
+    hook("EventFX", function(name) eventName=(name~="Off") and tostring(name) or nil end)
+    hook("WagonReset", function() resetRun() end)
+    hook("Scanner", function(kind, result, target)
+        if kind=="Result" and typeof(target)=="Instance" then
+            scanResult[target]=result
+            scanState.active=false; scanState.model=nil; scanBusy=false
+        elseif kind=="Cancel" then
+            scanState.active=false; scanState.model=nil; scanBusy=false
+        end
+    end)
+    scannerRemote=remotes:FindFirstChild("Scanner")
+    fireRemote   =remotes:FindFirstChild("Fire")
 end)
 
-local acc = 0
+track(LocalPlayer:GetAttributeChangedSignal("InRun"):Connect(resetRun))
+
+local acc=0
 track(RunService.Heartbeat:Connect(function(dt)
     if not state.alive or not state.unlocked then return end
-    local now = os.clock()
-    acc = acc + dt
-    if acc > 0.2 then
-        acc = 0
+    local now=os.clock()
+    acc=acc+dt
+    if acc>=0.2 then
+        acc=0
         rebuild(now)
         syncEsp()
     end
-    if state.autoScan then tryScan() end
-    if state.autoShoot then tryShoot() end
+    if state.autoScan then tryScan(now) end
 end))
