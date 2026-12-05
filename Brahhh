@@ -1,6 +1,7 @@
 --[[
   UNDOCALLS HUB V4 - FIND THE ANOMALY
   - Persistent Key System (Saves key so you only enter it once)
+  - "Get Key" button opens Discord link (copied to clipboard)
   - Three categories: Main, Anomalies, Misc
   - Main: Auto-Scan, Find Anomaly (ESP)
   - Anomalies: Full list of clues
@@ -27,9 +28,9 @@ if ENV.__FTA_UNLOAD then pcall(ENV.__FTA_UNLOAD) end
 -- ═══════════════════════════════════════════════════
 local VALID_KEY = "UNDC-9KX7-QP42-MZ85-LT63"
 local KEY_FILE = "undocalls_v4_key.txt"
+local DISCORD_LINK = "https://discord.gg/AUqu8YvHRw"
 local keyVerified = false
 
--- Check if key is already saved
 pcall(function()
     if isfile(KEY_FILE) then
         local savedKey = readfile(KEY_FILE)
@@ -177,7 +178,7 @@ local THEME = {
     ToggleOff = Color3.fromRGB(50, 50, 60),
 }
 local HEADER_IMAGE = "rbxassetid://78841768689548"
-local FLOATING_IMAGE = "rbxassetid://74028505342590"
+local FLOATING_IMAGE = "rbxassetid://92620158630208"
 
 local ANOMALY_LIST = {
     {Name="Owl Neck", Clue="Some necks turn further than they should."}, {Name="The Stretcher", Clue="Watch the gap between collar and head."},
@@ -351,10 +352,28 @@ local function buildKeyUI()
     Instance.new("UICorner", kBox).CornerRadius = UDim.new(0, 6)
     local kbStroke = Instance.new("UIStroke", kBox); kbStroke.Color = THEME.ToggleOff; kbStroke.Thickness = 1
 
-    local kBtn = Instance.new("TextButton"); kBtn.Size = UDim2.new(0.8, 0, 0, 38); kBtn.Position = UDim2.new(0.1, 0, 0, 170); kBtn.BackgroundColor3 = THEME.Red; kBtn.Text = "Submit"; kBtn.TextColor3 = THEME.Text; kBtn.Font = Enum.Font.GothamBold; kBtn.Parent = keyFrame
-    Instance.new("UICorner", kBtn).CornerRadius = UDim.new(0, 6)
+    local submitBtn = Instance.new("TextButton"); submitBtn.Size = UDim2.new(0.38, 0, 0, 38); submitBtn.Position = UDim2.new(0.1, 0, 0, 170); submitBtn.BackgroundColor3 = THEME.Red; submitBtn.Text = "Submit"; submitBtn.TextColor3 = THEME.Text; submitBtn.Font = Enum.Font.GothamBold; submitBtn.Parent = keyFrame
+    Instance.new("UICorner", submitBtn).CornerRadius = UDim.new(0, 6)
 
-    kBtn.MouseButton1Click:Connect(function()
+    local getKeyBtn = Instance.new("TextButton"); getKeyBtn.Size = UDim2.new(0.38, 0, 0, 38); getKeyBtn.Position = UDim2.new(0.52, 0, 0, 170); getKeyBtn.BackgroundColor3 = THEME.Panel; getKeyBtn.Text = "Get Key"; getKeyBtn.TextColor3 = THEME.Text; getKeyBtn.Font = Enum.Font.GothamBold; getKeyBtn.Parent = keyFrame
+    Instance.new("UICorner", getKeyBtn).CornerRadius = UDim.new(0, 6)
+    local gkStroke = Instance.new("UIStroke", getKeyBtn); gkStroke.Color = THEME.Red; gkStroke.Thickness = 1
+
+    getKeyBtn.MouseEnter:Connect(function() TweenService:Create(getKeyBtn, TweenInfo.new(0.2), {BackgroundColor3 = THEME.Red}):Play() end)
+    getKeyBtn.MouseLeave:Connect(function() TweenService:Create(getKeyBtn, TweenInfo.new(0.2), {BackgroundColor3 = THEME.Panel}):Play() end)
+
+    getKeyBtn.MouseButton1Click:Connect(function()
+        if setclipboard then
+            pcall(function() setclipboard(DISCORD_LINK) end)
+        end
+        pcall(StarterGui.SetCore, StarterGui, "SendNotification", {
+            Title = "Discord Link Copied",
+            Text = "Paste in browser: " .. DISCORD_LINK,
+            Duration = 8
+        })
+    end)
+
+    submitBtn.MouseButton1Click:Connect(function()
         if kBox.Text == VALID_KEY then
             state.unlocked = true
             pcall(function() writefile(KEY_FILE, VALID_KEY) end)
@@ -362,7 +381,7 @@ local function buildKeyUI()
             pcall(StarterGui.SetCore, StarterGui, "SendNotification", {Title = "Success", Text = "Key Accepted", Duration = 3})
             buildMainUI()
         else
-            pcall(StarterGui.SetCore, StarterGui, "SendNotification", {Title = "Error", Text = "Invalid Key", Duration = 3})
+            pcall(StarterGui.SetCore, StarterGui, "SendNotification", {Title = "Error", Text = "Invalid Key - Join Discord to get one", Duration = 4})
             kBox.Text = ""
         end
     end)
