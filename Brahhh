@@ -1,6 +1,6 @@
 --[[
   UNDOCALLS HUB V5 - THE DEFINITIVE OP HACK (FIXED)
-  - Fixed missing tables (notebooks, markers) causing nil index crash.
+  - Fixed missing CONFIG variables (ClothingShareMin, etc.) causing nil comparison crash.
   - Deep V13 Differential Engine (Crowd Medians, Joint Diffs, Added Parts, Animations, Props)
   - Polished Red UI, 3 Categories (Main, Anomalies, Misc)
   - Persistent Key System with Discord Link Button
@@ -40,7 +40,6 @@ end)
 -- STATE & CONFIG (V13 Deep Logic)
 -- ═══════════════════════════════════════════════════
 local state = { esp = false, autoScan = false, alive = true, unlocked = false, fpsBoost = false, antiKick = false, minScore = 2 }
--- FIXED: Added notebooks and markers to initialization
 local models, notebooks, markers, trackers, current, espObjects, conns = {}, {}, {}, {}, {}, {}, {}
 local scanResult, scanTried, scanBusy, scannerRemote = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" }), false, nil
 local anomalyById, baselines, preDark, darkFrozen, eventModels, carCache = {}, setmetatable({}, { __mode = "k" }), {}, false, {}, setmetatable({}, { __mode = "k" })
@@ -61,6 +60,7 @@ local CONFIG = {
     MinPeers = 4, SizeRelTol = 0.20, SizeAbsTol = 0.06, TranspAbsTol = 0.12, JointRelTol = 0.25, JointAbsTol = 0.06, NeckAbsTol = 0.22, PoseDeltaDeg = 60, PoseMinDeg = 70,
     FaceShareMin = 0.6, TwitchDeg = 25, TwitchCount = 3, TwitchWindowSec = 1.5, SnapDeg = 45, MirrorCamDeg = 30, MirrorRatio = 0.5, UnseenTurnDeg = 25, SeatSignShare = 0.75, SeatFlipMin = 0.5, PropFlipMin = 0.5,
     BaselineSec = 3, BaseSizeTol = 0.10, BaseSizeAbs = 0.05, BaseTranspTol = 0.15, BaseJointTol = 0.06,
+    WalkSpeedRelTol = 0.15, JumpPowerRelTol = 0.15, MaxHealthRelTol = 0.15, DescCountRelTol = 0.30, DescCountAbsTol = 6, ColorChannelTol = 0.09, SoundVolumeTol = 0.35, ClothingShareMin = 0.55, AnimShareMin = 0.55, AccessoryCountTol = 2,
     AddedClasses = { Part = true, MeshPart = true, UnionOperation = true, WedgePart = true, Decal = true, Texture = true, ParticleEmitter = true, PointLight = true, SpotLight = true, SurfaceLight = true, Beam = true, Trail = true, Motor6D = true, Accessory = true, Smoke = true, Fire = true, Sparkles = true },
     IgnoredNames = { NearEq = true, LiveGui = true, NameGui = true },
     AttrMarkers = { NoReflection = "NoReflection", ReflectLook = "ReflectionLook", ReflectFace = "ReflectionFace" },
