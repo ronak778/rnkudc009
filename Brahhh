@@ -1423,56 +1423,176 @@ local function rebuild(now)
 end
 
 -- ════════════════════════════════════════════════════════════
--- SCANNER  ← was completely missing in V12
+-- SCANNER  — real two-phase flow reverse-engineered from ScannerClient
+--
+-- Phase 1: FireServer("Start", targetModel, camPos, camLookVector)
+--          Hold aim for 2.5 seconds while target stays in cone
+-- Phase 2: FireServer("Finish", camPos, camLookVector)
+--          Server responds with OnClientEvent("Result", "Detected"/"Clear", model, scansLeft)
+-- Abort:   FireServer("Cancel") if target leaves cone or state breaks
+--
+-- Gate conditions (all must pass):
+--   InRun == true, not Down, Phase == "Watching",
+--   Difficulty ~= "Nightmare", not EmoteId, not RadioOut, not CoinFlip
+--   Scan uses: RunScans + SupScannerUses + SupScanner > 0  (or GuideScan set)
+--   Target within 22 studs AND within 0.384 rad (~22°) of camera lookvector
 -- ════════════════════════════════════════════════════════════
+
+-- How many scan uses does the player have right now
+local function scanUses()
+    if LocalPlayer:GetAttribute("GuideScan") then return 99 end
+    return  (LocalPlayer:GetAttribute("RunScans")       or 0)
+          + (LocalPlayer:GetAttribute("SupScannerUses") or 0)
+          + (LocalPlayer:GetAttribute("SupScanner")     or 0)
+end
+
+-- Gate: same logic the real ScannerClient uses before allowing a scan
+local function canScan()
+    local p = LocalPlayer
+    if not (p:GetAttribute("InRun") == true)       then return false end
+    if p:GetAttribute("Down")                       then return false end
+    if p:GetAttribute("Difficulty") == "Nightmare"  then return false end
+    if p:GetAttribute("Phase") ~= "Watching"        then return false end
+    if p:GetAttribute("EmoteId")                    then return false end
+    if p:GetAttribute("RadioOut")                   then return false end
+    if p:GetAttribute("CoinFlip")                   then return false end
+    if scanUses() <= 0                              then return false end
+    return true
+end
+
+-- Find the best NPC in the scan cone (mirrors v_u_74 in ScannerClient exactly)
+-- Range: 22 studs, angle: 0.384 rad.  Returns model or nil.
+local SCAN_RANGE_SQ = 22 * 22
+local SCAN_ANGLE    = 0.384   -- radians (~22°)
+local function bestScanTarget(cam, preferModel)
+    local cf     = cam.CFrame
+    local best, bestScore = nil, math.huge
+    -- prefer the caller's hint if it still qualifies
+    local function score(model)
+        local hrp = basePart(model, "HumanoidRootPart")
+        if not hrp then return nil end
+        local delta = hrp.Position - cf.Position
+        local dist  = delta.Magnitude
+        if dist >= 22 then return nil end
+        local dot = math.clamp(delta.Unit:Dot(cf.LookVector), -1, 1)
+        local ang = math.acos(dot)
+        if ang >= SCAN_ANGLE then return nil end
+        return ang + dist * 0.01
+    end
+    if preferModel and models[preferModel] then
+        local s = score(preferModel)
+        if s then return preferModel end
+    end
+    for model in pairs(models) do
+        if not scanTried[model] or CONFIG.ScanUnflagged then
+            local s = score(model)
+            if s and s < bestScore then bestScore = s; best = model end
+        end
+    end
+    return best
+end
+
+-- Active scan state
+local scanState = {
+    active    = false,   -- currently in Start→Finish hold
+    model     = nil,
+    startedAt = 0,
+    duration  = 2.5,     -- seconds to hold (matches server)
+}
+
+local function abortScan()
+    if scanState.active then
+        pcall(scannerRemote.FireServer, scannerRemote, "Cancel")
+        scanState.active = false
+        scanState.model  = nil
+        scanBusy         = false
+        logToConsole("Scan aborted")
+    end
+end
+
 local function tryScan(now)
-    if scanBusy then return end
     if not scannerRemote or not scannerRemote.Parent then return end
-    if not LocalPlayer:GetAttribute("InRun") then return end
+    if not canScan() then
+        if scanState.active then abortScan() end
+        return
+    end
 
-    local cam  = Workspace.CurrentCamera
-    local cpos = cam and cam.CFrame.Position
+    local cam = Workspace.CurrentCamera
+    if not cam then return end
 
-    -- build candidate list: untried, in range, highest score first
-    local candidates = {}
+    -- ── Phase 2: we're in a hold, check if it's done or broken ──
+    if scanState.active then
+        local elapsed = now - scanState.startedAt
+        local model   = scanState.model
+
+        -- verify model still in cone
+        local hrp = model and basePart(model, "HumanoidRootPart")
+        if not hrp then abortScan(); return end
+        local delta = hrp.Position - cam.CFrame.Position
+        local dist  = delta.Magnitude
+        local ang   = math.acos(math.clamp(delta.Unit:Dot(cam.CFrame.LookVector), -1, 1))
+        if dist >= 22 or ang >= SCAN_ANGLE then
+            abortScan(); return
+        end
+
+        -- ready to finish?
+        if elapsed >= scanState.duration then
+            local ok, err = pcall(scannerRemote.FireServer, scannerRemote,
+                "Finish", cam.CFrame.Position, cam.CFrame.LookVector)
+            if ok then
+                scansDone          = scansDone + 1
+                scanState.active   = false
+                -- scanBusy stays true until Result arrives (or 4s timeout)
+                task.delay(4, function()
+                    if not scanState.active then scanBusy = false end
+                end)
+            else
+                scanFails = scanFails + 1
+                logToConsole("Scan Finish error:", tostring(err))
+                abortScan()
+            end
+        end
+        return   -- don't start a new scan while one is running
+    end
+
+    -- ── Phase 1: not scanning yet, find a target and Start ──
+    if scanBusy then return end   -- waiting for a Result to come back
+
+    -- pick highest-flagged untried target in cone
+    local bestModel, bestScore = nil, -1
     for model in pairs(models) do
         if not scanTried[model] and not scanResult[model] then
-            local p = subjectPosition(model)
-            if p and cpos then
-                local dist = (p - cpos).Magnitude
-                if dist <= CONFIG.ScanRange then
+            local hrp = basePart(model, "HumanoidRootPart")
+            if hrp then
+                local delta = hrp.Position - cam.CFrame.Position
+                local dist  = delta.Magnitude
+                local ang   = math.acos(math.clamp(delta.Unit:Dot(cam.CFrame.LookVector), -1, 1))
+                if dist < 22 and ang < SCAN_ANGLE then
                     local entry = current[model]
-                    local score = entry and entry.score or 0
-                    if CONFIG.ScanUnflagged or score > 0 then
-                        candidates[#candidates + 1] = { model = model, score = score, dist = dist }
+                    local sc    = entry and entry.score or 0
+                    if CONFIG.ScanUnflagged or sc > 0 then
+                        if sc > bestScore then bestScore = sc; bestModel = model end
                     end
                 end
             end
         end
     end
-    if #candidates == 0 then return end
+    if not bestModel then return end
 
-    table.sort(candidates, function(a, b)
-        if a.score ~= b.score then return a.score > b.score end
-        return a.dist < b.dist
-    end)
-
-    local batch = math.min(CONFIG.ScanMaxPerWagon, #candidates)
-    scanBusy = true
-    for i = 1, batch do
-        local model = candidates[i].model
-        scanTried[model] = true
-        local ok, err = pcall(scannerRemote.FireServer, scannerRemote, model)
-        if ok then
-            scansDone = scansDone + 1
-        else
-            scanFails = scanFails + 1
-            logToConsole("Scan fire error:", tostring(err))
-        end
+    -- fire Start
+    local ok, err = pcall(scannerRemote.FireServer, scannerRemote,
+        "Start", bestModel, cam.CFrame.Position, cam.CFrame.LookVector)
+    if ok then
+        scanState.active    = true
+        scanState.model     = bestModel
+        scanState.startedAt = now
+        scanBusy            = true
+        scanTried[bestModel] = true
+        logToConsole("Scan started →", bestModel.Name)
+    else
+        scanFails = scanFails + 1
+        logToConsole("Scan Start error:", tostring(err))
     end
-
-    -- unlock after hold period
-    task.delay(CONFIG.ScanHoldSec, function() scanBusy = false end)
 end
 
 -- ════════════════════════════════════════════════════════════
@@ -1497,8 +1617,9 @@ end
 
 local function canShoot()
     local p = LocalPlayer
-    return p:GetAttribute("InRun")     == true
-        and p:GetAttribute("Phase")    == "Watching"
+    return p:GetAttribute("InRun")          == true
+        and p:GetAttribute("Phase")         == "Watching"
+        and p:GetAttribute("Difficulty")    ~= "Nightmare"
         and not p:GetAttribute("Down")
         and not p:GetAttribute("Reloading")
         and not p:GetAttribute("Cutting")
@@ -1617,44 +1738,188 @@ local SCORE_COLORS = {
     [1] = Color3.fromRGB(255, 215, 0),
     [2] = Color3.fromRGB(255, 120, 0),
     [3] = Color3.fromRGB(255,  40, 40),
-    [4] = Color3.fromRGB(220,   0, 255),  -- scanner confirmed
+    [4] = Color3.fromRGB(220,   0, 255),
 }
 
-local function reasonText(entry)
-    local names = {}
-    for r in pairs(entry.reasons) do
-        local id   = r:match("^Id:(.+)$")
-        local info = id and anomalyById[id]
-        names[#names + 1] = info and (r.." ("..tostring(info.Name)..")") or r
+-- ── Human-readable signal labels ─────────────────────────────────────────────
+-- Each pattern maps to a short, plain-English phrase a player can act on.
+-- Priority order matters: more specific / higher confidence first.
+local SIGNAL_LABELS = {
+    -- Scanner confirmed (highest trust)
+    { match = "^Event:ScanDetected",  label = "SCANNER HIT",        priority = 100 },
+
+    -- Named anomaly ID match
+    { match = "^Id:",                  label = "ID MATCH",           priority = 90  },
+
+    -- Injected code
+    { match = "ScriptFound",           label = "SCRIPT INSIDE",      priority = 85  },
+
+    -- Explicit game markers
+    { match = "LiveFeed",              label = "LIVE CAMERA TAG",    priority = 80  },
+    { match = "NameNotebook",          label = "NAME IN NOTEBOOK",   priority = 80  },
+    { match = "^Event:Parasite",       label = "PARASITE",           priority = 80  },
+    { match = "^Event:",               label = "GAME EVENT FLAG",    priority = 75  },
+    { match = "^Attr:",                label = "HIDDEN ATTRIBUTE",   priority = 70  },
+    { match = "^Marker:",              label = "MARKER TAG",         priority = 70  },
+
+    -- Physical body wrong
+    { match = "BigHead",               label = "BIG HEAD",           priority = 60  },
+    { match = "LongArm",               label = "WRONG ARM LENGTH",   priority = 60  },
+    { match = "LegsHidden",            label = "LEGS INVISIBLE",     priority = 60  },
+    { match = "ExtraArm",              label = "EXTRA ARM",          priority = 60  },
+    { match = "Translucent",           label = "SEE-THROUGH BODY",   priority = 60  },
+    { match = "WaistTwist",            label = "BODY TWISTED",       priority = 55  },
+    { match = "HeadTurn",              label = "HEAD BACKWARDS",     priority = 55  },
+    { match = "Backwards",             label = "SITTING BACKWARDS",  priority = 55  },
+    { match = "FaceOdd",               label = "WRONG FACE",         priority = 55  },
+    { match = "BodyColorOdd",          label = "WRONG SKIN COLOR",   priority = 55  },
+    { match = "ClothingOdd",           label = "DIFFERENT CLOTHES",  priority = 55  },
+    { match = "AccessoryOdd",          label = "EXTRA ACCESSORIES",  priority = 50  },
+    { match = "DescCountOdd",          label = "EXTRA PARTS HIDDEN", priority = 50  },
+    { match = "WalkSpeedOdd",          label = "WRONG WALK SPEED",   priority = 50  },
+    { match = "JumpPowerOdd",          label = "WRONG JUMP POWER",   priority = 48  },
+    { match = "MaxHealthOdd",          label = "WRONG HEALTH",       priority = 45  },
+
+    -- Crowd outlier (body shape/size)
+    { match = "^Crowd:Pale",           label = "SKIN TOO PALE",      priority = 44  },
+    { match = "^Crowd:Size",           label = "WRONG BODY SIZE",    priority = 43  },
+    { match = "^Crowd:Transp",         label = "WRONG TRANSPARENCY", priority = 43  },
+    { match = "^Crowd:Neck",           label = "NECK MISPLACED",     priority = 42  },
+    { match = "^Crowd:Mesh",           label = "MESH DIFFERENT",     priority = 42  },
+    { match = "^Crowd:Joint",          label = "JOINTS DIFFERENT",   priority = 40  },
+    { match = "^Crowd:AccessorySize",  label = "HAT SIZE WRONG",     priority = 40  },
+
+    -- Clones event
+    { match = "^Clones:Face",          label = "WRONG FACE (CLONE)", priority = 65  },
+    { match = "^Clones:Color",         label = "WRONG COLOR (CLONE)",priority = 60  },
+    { match = "^Clones:",              label = "DOESN'T MATCH CLONES",priority = 55 },
+
+    -- Changed since round start (baseline)
+    { match = "^Changed:Face",         label = "FACE CHANGED",       priority = 58  },
+    { match = "^Changed:Color",        label = "COLOR CHANGED",      priority = 52  },
+    { match = "^Changed:Size",         label = "BODY SIZE CHANGED",  priority = 52  },
+    { match = "^Changed:Shirt",        label = "CLOTHES CHANGED",    priority = 52  },
+    { match = "^Changed:Pants",        label = "CLOTHES CHANGED",    priority = 52  },
+    { match = "^Changed:WalkSpeed",    label = "SPEED CHANGED",      priority = 50  },
+    { match = "^Changed:Material",     label = "SKIN MATERIAL CHANGED", priority = 48 },
+    { match = "^Changed:Transp",       label = "TRANSPARENCY CHANGED", priority = 48 },
+    { match = "^Changed:Joint",        label = "JOINTS SHIFTED",     priority = 45  },
+    { match = "^Changed:Mesh",         label = "MESH CHANGED",       priority = 45  },
+    { match = "^Changed:Attr",         label = "ATTRIBUTE CHANGED",  priority = 42  },
+    { match = "^Changed:",             label = "BODY CHANGED",       priority = 40  },
+    { match = "^Added:Script",         label = "SCRIPT INJECTED",    priority = 85  },
+    { match = "^Added:",               label = "EXTRA PART ADDED",   priority = 38  },
+
+    -- Motion anomalies
+    { match = "Hover",                 label = "FLOATING",           priority = 60  },
+    { match = "Teleport",              label = "TELEPORTED",         priority = 65  },
+    { match = "Twitch",                label = "TWITCHING",          priority = 55  },
+    { match = "HeadSnap",              label = "HEAD SNAPPING",      priority = 55  },
+    { match = "Mirror",                label = "MIRRORING CAMERA",   priority = 58  },
+    { match = "MovedUnseen",           label = "MOVED OFF-SCREEN",   priority = 45  },
+    { match = "WatcherFacing",         label = "WATCHING YOU",       priority = 40  },
+    { match = "AnimOdd",               label = "WRONG ANIMATION",    priority = 45  },
+    { match = "SoundOdd",              label = "UNUSUAL SOUND",      priority = 38  },
+
+    -- Dark event
+    { match = "^Dark:Glow",            label = "GLOWING IN DARK",    priority = 60  },
+    { match = "^Dark:Pose",            label = "MOVED IN DARK",      priority = 60  },
+    { match = "^Dark:Stand",           label = "STOOD UP IN DARK",   priority = 60  },
+
+    -- Motion events
+    { match = "^Motion:",              label = "BREAKING EVENT RULE",priority = 62  },
+
+    -- Pose / prop
+    { match = "^Pose:",                label = "UNUSUAL POSE",       priority = 35  },
+    { match = "^Prop:",                label = "PROP FLIPPED",       priority = 35  },
+
+    -- Noise (low weight, don't use alone)
+    { match = "Whisper",               label = "NEAR SOUND",         priority = 20  },
+}
+
+-- Pick the top N distinct labels for an entry, highest priority first.
+-- Never returns raw reason strings — always plain English.
+local function buildVerdict(entry)
+    local seen     = {}
+    local picked   = {}
+
+    -- collect all matching labels with their priorities
+    local hits = {}
+    for reason in pairs(entry.reasons) do
+        for _, rule in ipairs(SIGNAL_LABELS) do
+            if reason:match(rule.match) and not seen[rule.label] then
+                seen[rule.label] = true
+                hits[#hits + 1]  = { label = rule.label, priority = rule.priority }
+                break
+            end
+        end
     end
-    table.sort(names)
-    return table.concat(names, ", ")
+
+    -- sort by priority descending
+    table.sort(hits, function(a, b) return a.priority > b.priority end)
+
+    -- take top 2 labels max — more than that is noise
+    for i = 1, math.min(2, #hits) do
+        picked[#picked + 1] = hits[i].label
+    end
+
+    if #picked == 0 then return "SUSPICIOUS" end
+    return table.concat(picked, "  ·  ")
+end
+
+-- Confidence tier string shown below the verdict
+local function confidenceTier(score)
+    if score >= 4 then return "CONFIRMED"  end
+    if score >= 3 then return "HIGH"       end
+    if score >= 2 then return "MEDIUM"     end
+    return "LOW"
 end
 
 local function makeEsp(subject)
     local hl = Instance.new("Highlight")
-    hl.Adornee           = subject
-    hl.DepthMode         = Enum.HighlightDepthMode.AlwaysOnTop
-    hl.FillTransparency  = 0.55
+    hl.Adornee             = subject
+    hl.DepthMode           = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.FillTransparency    = 0.55
     hl.OutlineTransparency = 0
-    hl.Parent            = espFolder
+    hl.Parent              = espFolder
+
+    -- Billboard: tall enough for two lines
     local bb = Instance.new("BillboardGui")
-    bb.AlwaysOnTop  = true
-    bb.Size         = UDim2.fromOffset(240, 40)
-    bb.StudsOffset  = Vector3.new(0, 3.2, 0)
-    bb.Parent       = espFolder
-    local label = Instance.new("TextLabel")
-    label.Size               = UDim2.fromScale(1, 1)
-    label.BackgroundTransparency = 1
-    label.Font               = Enum.Font.GothamBold
-    label.TextSize           = 13
-    label.TextWrapped        = true
-    label.TextStrokeTransparency = 0
-    label.Parent             = bb
-    return { hl = hl, bb = bb, label = label }
+    bb.AlwaysOnTop = true
+    bb.Size        = UDim2.fromOffset(220, 52)
+    bb.StudsOffset = Vector3.new(0, 3.4, 0)
+    bb.Parent      = espFolder
+
+    -- Top line: main verdict (what's wrong)
+    local verdict = Instance.new("TextLabel")
+    verdict.Size                 = UDim2.new(1, 0, 0, 28)
+    verdict.Position             = UDim2.fromOffset(0, 0)
+    verdict.BackgroundTransparency = 1
+    verdict.Font                 = Enum.Font.GothamBold
+    verdict.TextSize             = 14
+    verdict.TextWrapped          = true
+    verdict.TextStrokeTransparency = 0
+    verdict.TextStrokeColor3     = Color3.new(0, 0, 0)
+    verdict.Parent               = bb
+
+    -- Bottom line: confidence tier (CONFIRMED / HIGH / MEDIUM / LOW)
+    local tier = Instance.new("TextLabel")
+    tier.Size                 = UDim2.new(1, 0, 0, 20)
+    tier.Position             = UDim2.fromOffset(0, 30)
+    tier.BackgroundTransparency = 1
+    tier.Font                 = Enum.Font.Gotham
+    tier.TextSize             = 11
+    tier.TextStrokeTransparency = 0.4
+    tier.TextStrokeColor3     = Color3.new(0, 0, 0)
+    tier.Parent               = bb
+
+    return { hl = hl, bb = bb, verdict = verdict, tier = tier }
 end
 
-local function destroyEsp(obj) pcall(obj.hl.Destroy, obj.hl); pcall(obj.bb.Destroy, obj.bb) end
+local function destroyEsp(obj)
+    pcall(obj.hl.Destroy, obj.hl)
+    pcall(obj.bb.Destroy, obj.bb)
+end
 
 local function syncEsp()
     for subject, obj in pairs(espObjects) do
@@ -1670,12 +1935,22 @@ local function syncEsp()
             obj = makeEsp(subject); espObjects[subject] = obj; n = n + 1
         end
         if obj then
-            local color = SCORE_COLORS[math.min(entry.score, 4)] or SCORE_COLORS[1]
+            local score = math.min(entry.score, 4)
+            local color = SCORE_COLORS[score] or SCORE_COLORS[1]
+            local dimColor = Color3.new(color.R * 0.6, color.G * 0.6, color.B * 0.6)
+
             obj.hl.FillColor    = color
             obj.hl.OutlineColor = color
-            obj.label.Text       = reasonText(entry)
-            obj.label.TextColor3 = color
-            -- anchor billboard to head when possible
+
+            -- verdict: plain English, max 2 signals
+            obj.verdict.Text       = buildVerdict(entry)
+            obj.verdict.TextColor3 = color
+
+            -- tier: muted version of same color so it reads as secondary
+            obj.tier.Text       = "● " .. confidenceTier(entry.score)
+            obj.tier.TextColor3 = dimColor
+
+            -- anchor to head
             local head = subject:IsA("Model") and basePart(subject, "Head") or nil
             obj.bb.Adornee = head or subject
         end
@@ -1926,6 +2201,7 @@ local function resetRun()
     table.clear(shotInfo)
     table.clear(scanResult); table.clear(scanTried)
     crowdInfo = {}; scanBusy = false
+    scanState.active = false; scanState.model = nil
 end
 
 local function unload()
@@ -1985,7 +2261,15 @@ task.spawn(function()
     hook("Scanner", function(kind, result, target)
         if kind == "Result" and typeof(target) == "Instance" then
             scanResult[target] = result
+            scanState.active   = false
+            scanState.model    = nil
+            scanBusy           = false
             logToConsole("Scan result:", target.Name, "→", tostring(result))
+        elseif kind == "Cancel" then
+            -- server cancelled (e.g. wagon moved), reset cleanly
+            scanState.active = false
+            scanState.model  = nil
+            scanBusy         = false
         end
     end)
     scannerRemote = remotes:FindFirstChild("Scanner")
