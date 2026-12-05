@@ -167,6 +167,11 @@ local CONFIG = {
         MaxHealthOdd  = "physical", BodyColorOdd = "physical", DescCountOdd = "physical",
         SoundOdd      = "sound",   AnimOdd       = "motion",   AccessoryOdd = "physical",
         ScriptFound   = "marker",
+        -- new
+        BackFace      = "physical", AnimFrozen    = "motion",
+        FaceFlicker   = "physical", NeckLock      = "motion",
+        Stutter       = "motion",   AddedModel    = "physical",
+        WeldSpin      = "motion",
     },
 }
 
@@ -434,6 +439,270 @@ local function classify(m)
         flag("Translucent", 2, m.head or m.torso) end
     if m.yawHeadTorso and m.yawHeadTorso > CONFIG.HeadTorsoMaxDeg then flag("HeadTurn",   2, m.head)      end
     if m.yawWaist     and m.yawWaist     > CONFIG.WaistMaxDeg      then flag("WaistTwist", 2, m.waistPart) end
+    return out
+end
+
+-- ════════════════════════════════════════════════════════════
+-- PROP WELD INSPECTOR
+-- Reads child model welds to catch BackwardPhone, UpsideCall,
+-- UpsideCoffee, ReversedPen — anything where Setup() only
+-- rotates a Weld.C0 without changing any visible part size.
+-- ════════════════════════════════════════════════════════════
+local PROP_NAMES = {
+    Phone = true, Coffee = true, Pen = true,
+    Notebook = true, Book = true, Paper = true,
+    Bag = true, Watch = true, Sandwich = true,
+}
+-- Expected C0 Y-rotation sign for each prop (positive = normal).
+-- We flag if the absolute Y or Z angle exceeds this threshold.
+local WELD_FLIP_THRESH = math.rad(120)   -- >120° from zero = flipped
+
+local function readPropWelds(model)
+    local out = {}   -- { propName = { yaw, roll, hasProp } }
+    for _, child in ipairs(model:GetChildren()) do
+        if PROP_NAMES[child.Name] then
+            local weld = child:FindFirstChild("Weld")
+                      or child:FindFirstChildOfClass("Weld")
+                      or child:FindFirstChildOfClass("WeldConstraint")
+            if weld and weld:IsA("Weld") then
+                local _, yaw, roll = weld.C0:ToOrientation()
+                out[child.Name] = { yaw = yaw, roll = roll, present = true }
+            else
+                out[child.Name] = { present = true, noWeld = true }
+            end
+        end
+    end
+    return out
+end
+
+-- Checks a single model's props against baseline welds
+local propWeldBaselines = setmetatable({}, { __mode = "k" })
+
+local function propWeldFindings(model, now)
+    local tr = trackerFor(model, now)
+    if (now - tr.firstSeen) < CONFIG.BaselineSec then return {} end
+
+    local current_welds = readPropWelds(model)
+    local out = {}
+
+    -- seed baseline on first call after warmup
+    if not propWeldBaselines[model] then
+        propWeldBaselines[model] = current_welds
+        return out
+    end
+
+    local base = propWeldBaselines[model]
+
+    for propName, cur in pairs(current_welds) do
+        local b = base[propName]
+        if not b then continue end   -- wasn't there at baseline
+
+        if cur.yaw and b.yaw then
+            local dyaw  = math.abs(cur.yaw  - b.yaw)
+            local droll = math.abs(cur.roll - b.roll)
+            if dyaw > WELD_FLIP_THRESH or droll > WELD_FLIP_THRESH then
+                out[#out + 1] = { reason = "PropFlipped:" .. propName, score = 2 }
+            end
+        end
+    end
+
+    -- missing prop that was there at baseline (NoWatch = Watch destroyed)
+    for propName, b in pairs(base) do
+        if b.present and not current_welds[propName] then
+            out[#out + 1] = { reason = "PropMissing:" .. propName, score = 2 }
+        end
+    end
+
+    return out
+end
+
+-- ════════════════════════════════════════════════════════════
+-- BACK FACE DETECTOR
+-- BackFace anomaly clones face decal to a "BackPlate" part
+-- welded to Head with C0 = CFrame.Angles(0, π, 0).
+-- We just check if Head has a child Part named "BackPlate"
+-- with a non-transparent Decal on it.
+-- ════════════════════════════════════════════════════════════
+local function hasBackFace(model)
+    local head = basePart(model, "Head")
+    if not head then return false end
+    for _, child in ipairs(model:GetDescendants()) do
+        if child.Name == "BackPlate" and child:IsA("BasePart") then
+            local decal = child:FindFirstChild("BackFace") or child:FindFirstChildWhichIsA("Decal")
+            if decal and decal.Transparency < 0.95 then return true end
+        end
+    end
+    return false
+end
+
+-- ════════════════════════════════════════════════════════════
+-- ANIMATION FREEZE DETECTOR (EndlessSip)
+-- If an NPC's animation TimePosition has not moved for
+-- several samples while IsPlaying = true → frozen.
+-- ════════════════════════════════════════════════════════════
+local animFreezeTrack = setmetatable({}, { __mode = "k" })
+
+local function checkAnimFreeze(model)
+    local hum = models[model]; if not hum then return false end
+    local animator = hum:FindFirstChildOfClass("Animator"); if not animator then return false end
+    local ok, tracks = pcall(animator.GetPlayingAnimationTracks, animator)
+    if not ok or not tracks then return false end
+    for _, t in ipairs(tracks) do
+        if t.IsPlaying and t.Speed == 0 then
+            -- Speed explicitly set to 0 by EndlessSip
+            return true
+        end
+        -- also catch TimePosition stuck: compare across two calls
+        local key = model
+        local prev = animFreezeTrack[key]
+        local pos  = t.TimePosition
+        if prev and math.abs(pos - prev) < 0.001 and t.IsPlaying then
+            return true
+        end
+        animFreezeTrack[key] = pos
+    end
+    return false
+end
+
+-- ════════════════════════════════════════════════════════════
+-- RAPID FACE FLICKER DETECTOR (Smile)
+-- Tracks how often the front-face decal texture changes
+-- within a short window. Humans never change face texture.
+-- ════════════════════════════════════════════════════════════
+local faceChangeTrack = setmetatable({}, { __mode = "k" })
+
+local function tickFaceFlicker(model, now)
+    local head = basePart(model, "Head"); if not head then return false end
+    local decal = head:FindFirstChildWhichIsA("Decal")
+    local fakeHead = head:FindFirstChild("FakeHead")
+    if fakeHead then
+        decal = fakeHead:FindFirstChildWhichIsA("Decal") or decal
+    end
+    if not decal then return false end
+
+    local tex  = decal.Texture
+    local prev = faceChangeTrack[model]
+    if not prev then
+        faceChangeTrack[model] = { tex = tex, changes = 0, window = now }
+        return false
+    end
+    -- reset window every 2s
+    if now - prev.window > 2 then
+        prev.changes = 0; prev.window = now
+    end
+    if tex ~= prev.tex then
+        prev.changes = prev.changes + 1
+        prev.tex = tex
+    end
+    -- 3+ face texture changes in a 2s window = Smile anomaly
+    return prev.changes >= 3
+end
+
+-- ════════════════════════════════════════════════════════════
+-- NECK LOCK ATTRIBUTE DETECTOR (HeadphoneScream, HeadFollow…)
+-- Game sets NeckLock=true on model when anomaly turns head.
+-- ════════════════════════════════════════════════════════════
+local function hasNeckLock(model)
+    return model:GetAttribute("NeckLock") == true
+end
+
+-- ════════════════════════════════════════════════════════════
+-- STUTTER DETECTOR
+-- Stutter moves HRP ±0.6 studs every 0.09s — fast small
+-- teleports. Lower threshold than normal teleport.
+-- ════════════════════════════════════════════════════════════
+-- handled via existing Teleport flag but CONFIG.TeleportStuds
+-- is 10. We add a secondary micro-teleport check here.
+local stutterTrack = setmetatable({}, { __mode = "k" })
+local STUTTER_DIST  = 0.5   -- studs
+local STUTTER_COUNT = 4     -- rapid micro-jumps in 0.5s
+
+local function tickStutter(model, now)
+    local hrp = basePart(model, "HumanoidRootPart"); if not hrp then return false end
+    local pos = hrp.Position
+    local st  = stutterTrack[model]
+    if not st then stutterTrack[model] = { pos = pos, hits = {}, lastPos = pos }; return false end
+    local delta = (pos - st.lastPos).Magnitude
+    st.lastPos = pos
+    if delta > STUTTER_DIST and delta < 2 then   -- micro-jump, not a real teleport
+        st.hits[#st.hits + 1] = now
+    end
+    -- purge old hits
+    while #st.hits > 0 and now - st.hits[1] > 0.5 do table.remove(st.hits, 1) end
+    return #st.hits >= STUTTER_COUNT
+end
+
+-- ════════════════════════════════════════════════════════════
+-- SOUL LEAK / THIRD ARM / ADDED MODEL DETECTOR
+-- SoulLeak / ThirdArm / BagHand add whole Model children.
+-- We count non-Accessory Model children vs baseline.
+-- ════════════════════════════════════════════════════════════
+local modelChildBaseline = setmetatable({}, { __mode = "k" })
+
+local function tickAddedModels(model, now)
+    local tr = trackerFor(model, now)
+    local count = 0
+    for _, child in ipairs(model:GetChildren()) do
+        if child:IsA("Model") and not child:IsA("Accessory") then count = count + 1 end
+    end
+    local base = modelChildBaseline[model]
+    if not base then
+        if (now - tr.firstSeen) > CONFIG.BaselineSec then modelChildBaseline[model] = count end
+        return false
+    end
+    return count > base
+end
+
+-- ════════════════════════════════════════════════════════════
+-- WELD SPIN DETECTOR (PenSpin, WristSpin)
+-- Tracks per-weld C0 yaw delta per sample tick.
+-- A weld rotating >90°/tick is spinning.
+-- ════════════════════════════════════════════════════════════
+local weldSpinTrack = setmetatable({}, { __mode = "k" })
+local WELD_SPIN_THRESH = math.rad(60)   -- per sample
+
+local function tickWeldSpin(model)
+    local found = false
+    for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("Weld") then
+            local _, yaw, _ = d.C0:ToOrientation()
+            local prev = weldSpinTrack[d]
+            if prev and math.abs(yaw - prev) > WELD_SPIN_THRESH then
+                found = true
+            end
+            weldSpinTrack[d] = yaw
+        end
+    end
+    return found
+end
+
+-- ════════════════════════════════════════════════════════════
+-- PROP ATTRIBUTES  (NoShrink, PageGhost, SipForever, LegSwap,
+--                   NoInk on child Notebook)
+-- ════════════════════════════════════════════════════════════
+local PROP_ATTRS = {
+    "NoShrink", "PageGhost", "SipForever", "LegSwap",
+    "HoverUp", "NeckLock",
+}
+local CHILD_PROP_ATTRS = {
+    -- { childName, attrName }
+    { "Notebook", "NoInk" },
+    { "Sandwich", "NoShrink" },
+}
+
+local function propAttrFindings(model)
+    local out = {}
+    for _, attr in ipairs(PROP_ATTRS) do
+        if model:GetAttribute(attr) ~= nil then
+            out[#out + 1] = { reason = "PropAttr:" .. attr, score = 2 }
+        end
+    end
+    for _, pair in ipairs(CHILD_PROP_ATTRS) do
+        local child = model:FindFirstChild(pair[1])
+        if child and child:GetAttribute(pair[2]) ~= nil then
+            out[#out + 1] = { reason = "PropAttr:" .. pair[2], score = 2 }
+        end
+    end
     return out
 end
 
@@ -1369,6 +1638,51 @@ local function rebuild(now)
         if oddSeat[model] then add(model, "Backwards", 2, m.torso) end
         if oddProp[model] then for _, r in ipairs(oddProp[model]) do add(model, r, 1, m.head) end end
 
+        -- ── NEW: prop weld angle checks ───────────────────────
+        for _, f in ipairs(propWeldFindings(model, now)) do
+            add(model, f.reason, f.score, m.head)
+        end
+
+        -- ── NEW: prop attribute checks ────────────────────────
+        for _, f in ipairs(propAttrFindings(model)) do
+            add(model, f.reason, f.score, m.head)
+        end
+
+        -- ── NEW: back face ────────────────────────────────────
+        if hasBackFace(model) then
+            add(model, "BackFace", 3, m.head)
+        end
+
+        -- ── NEW: animation freeze (EndlessSip) ───────────────
+        if checkAnimFreeze(model) then
+            add(model, "AnimFrozen", 2, m.head)
+        end
+
+        -- ── NEW: rapid face flicker (Smile) ──────────────────
+        if tickFaceFlicker(model, now) then
+            add(model, "FaceFlicker", 2, m.head)
+        end
+
+        -- ── NEW: NeckLock attribute (HeadphoneScream etc.) ───
+        if hasNeckLock(model) then
+            add(model, "NeckLock", 2, m.head)
+        end
+
+        -- ── NEW: stutter (rapid micro-teleports) ─────────────
+        if tickStutter(model, now) then
+            add(model, "Stutter", 2, m.head)
+        end
+
+        -- ── NEW: added child models (SoulLeak, ThirdArm, BagHand)
+        if tickAddedModels(model, now) then
+            add(model, "AddedModel", 2, m.head)
+        end
+
+        -- ── NEW: weld spinning (PenSpin, WristSpin) ──────────
+        if tickWeldSpin(model) then
+            add(model, "WeldSpin", 2, m.head)
+        end
+
         -- watcher facing
         if CONFIG.Detect.Watcher and m.head and cam then
             local ang = angleBetweenDeg(m.head.CFrame.LookVector, cam.CFrame.Position - m.head.Position)
@@ -1833,6 +2147,33 @@ local SIGNAL_LABELS = {
     { match = "^Pose:",                label = "UNUSUAL POSE",       priority = 35  },
     { match = "^Prop:",                label = "PROP FLIPPED",       priority = 35  },
 
+    -- Prop state anomalies
+    { match = "^PropFlipped:Phone",    label = "PHONE HELD BACKWARDS",  priority = 60 },
+    { match = "^PropFlipped:Coffee",   label = "CUP UPSIDE DOWN",        priority = 60 },
+    { match = "^PropFlipped:Pen",      label = "PEN REVERSED",           priority = 55 },
+    { match = "^PropFlipped:",         label = "PROP HELD WRONG WAY",    priority = 52 },
+    { match = "^PropMissing:Watch",    label = "WATCH MISSING",          priority = 55 },
+    { match = "^PropMissing:",         label = "PROP VANISHED",          priority = 50 },
+    { match = "^PropAttr:NoShrink",    label = "SANDWICH NOT SHRINKING", priority = 55 },
+    { match = "^PropAttr:PageGhost",   label = "PAGE TURNING BY ITSELF", priority = 55 },
+    { match = "^PropAttr:SipForever",  label = "DRINKING FOREVER",       priority = 60 },
+    { match = "^PropAttr:LegSwap",     label = "LEGS SWAPPED",           priority = 65 },
+    { match = "^PropAttr:NoInk",       label = "PEN WRONG END DOWN",     priority = 55 },
+    { match = "^PropAttr:NeckLock",    label = "HEAD LOCKED ON YOU",     priority = 65 },
+    { match = "^PropAttr:HoverUp",     label = "RISING OFF SEAT",        priority = 65 },
+    { match = "^PropAttr:",            label = "PROP STATE WRONG",       priority = 48 },
+
+    -- Body / face anomalies
+    { match = "BackFace",              label = "FACE ON BACK OF HEAD",   priority = 72 },
+    { match = "FaceFlicker",           label = "FACE FLASHING",          priority = 68 },
+    { match = "NeckLock",              label = "HEAD LOCKED ON YOU",     priority = 65 },
+
+    -- Motion anomalies
+    { match = "AnimFrozen",            label = "FROZEN MID-ANIMATION",   priority = 65 },
+    { match = "Stutter",               label = "BODY STUTTERING",        priority = 62 },
+    { match = "WeldSpin",              label = "PROP SPINNING FAST",     priority = 60 },
+    { match = "AddedModel",            label = "EXTRA BODY PART ADDED",  priority = 65 },
+
     -- Noise (low weight, don't use alone)
     { match = "Whisper",               label = "NEAR SOUND",         priority = 20  },
 }
@@ -2202,6 +2543,12 @@ local function resetRun()
     table.clear(scanResult); table.clear(scanTried)
     crowdInfo = {}; scanBusy = false
     scanState.active = false; scanState.model = nil
+    -- clear per-model anomaly caches
+    for k in pairs(propWeldBaselines)  do propWeldBaselines[k]  = nil end
+    for k in pairs(modelChildBaseline) do modelChildBaseline[k] = nil end
+    for k in pairs(faceChangeTrack)    do faceChangeTrack[k]    = nil end
+    for k in pairs(stutterTrack)       do stutterTrack[k]       = nil end
+    for k in pairs(animFreezeTrack)    do animFreezeTrack[k]    = nil end
 end
 
 local function unload()
