@@ -1,4 +1,4 @@
--- ═══════════ UNDOCALL'S HUB V9 — MOO YORK SPIDERWEB ═══════════
+-- ═══════════ UNDOCALL'S HUB V8 — SPIDERWEB ═══════════
 local StarterGui = game:GetService("StarterGui")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -105,33 +105,7 @@ local noMercyTargetPlayer = nil
 local noMercyTargetName = ""
 local noMercyTargetToggle
 
-local AV = {
-    COMBAT_RANGE       = 14,
-    HITS_MIN           = 2,
-    HITS_MAX           = 3,
-    HIT_GAP_MIN        = 0.12,
-    HIT_GAP_MAX        = 0.22,
-    CYCLE_YIELD_MIN    = 0.15,
-    CYCLE_YIELD_MAX    = 0.30,
-    DEAD_POLL_MIN      = 0.02,
-    DEAD_POLL_MAX      = 0.05,
-    REPOSITION_MIN     = 0.03,
-    REPOSITION_MAX     = 0.07,
-    NEAR_RADIUS        = 500,
-    MIN_DAMAGE         = 1,
-    ATTACKER_CACHE_TTL = 10,
-    RECENT_NEAR_WINDOW = 5.0,
-    RECENT_NEAR_DIST   = 100,
-    DEFENSIVE_HP_GATE  = 0.79,
-    SPAWNER_HP_TRIGGER = 0.75,
-    SPAWNER_MIN        = 0.8,
-    SPAWNER_MAX        = 0.80,
-}
-
 local ATK = { last=nil, time=0 }
-
-local function avRnd(a, b) return a + math.random() * (b - a) end
-local function avJitter(a, b) task.wait(avRnd(a, b)) end
 
 local updateAvPanelVictim = function(_name) end
 local autoVictimToggle
@@ -493,7 +467,7 @@ end
 
 -- ═══════════ UI SETUP — HIGH CONTRAST RED ═══════════
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "UndocallsHubV9"
+ScreenGui.Name = "UndocallsHubV8"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.IgnoreGuiInset = true
 pcall(function() ScreenGui.Parent = gethui() end)
@@ -921,12 +895,11 @@ local function drawSpiderweb(parent, pixelSize, opacity)
     web.Position = UDim2.new(0.5, -pixelSize/2, 0.5, -pixelSize/2)
     web.BackgroundTransparency = 1
     web.BorderSizePixel = 0
-    web.ZIndex = 0
+    web.ZIndex = 2
     web.Parent = parent
 
     local c = COL.webRed
 
-    -- radial spokes
     for i = 0, 7 do
         local spoke = Instance.new("Frame")
         spoke.Size = UDim2.new(0, pixelSize/2, 0, 1)
@@ -936,18 +909,17 @@ local function drawSpiderweb(parent, pixelSize, opacity)
         spoke.BackgroundTransparency = opacity
         spoke.BorderSizePixel = 0
         spoke.Rotation = i * 22.5
-        spoke.ZIndex = 0
+        spoke.ZIndex = 2
         spoke.Parent = web
     end
 
-    -- concentric rings
     for _, s in ipairs({ 0.40, 0.65, 0.90 }) do
         local ring = Instance.new("Frame")
         ring.Size = UDim2.new(s, 0, s, 0)
         ring.Position = UDim2.new((1-s)/2, 0, (1-s)/2, 0)
         ring.BackgroundTransparency = 1
         ring.BorderSizePixel = 0
-        ring.ZIndex = 0
+        ring.ZIndex = 2
         ring.Parent = web
         Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
         local st = Instance.new("UIStroke", ring)
@@ -1248,12 +1220,10 @@ local function getRiderProgress()
 end
 
 local function inMooYork()
-    -- primary signals — any single one confirms
     if workspace:FindFirstChild("Course") then return true end
     if ReplicatedStorage:FindFirstChild("RiderProgress") then return true end
     if ReplicatedStorage:FindFirstChild("ChallengeConfig") then return true end
     if ReplicatedStorage:FindFirstChild("RunFinished") then return true end
-    -- secondary: position-based fallback (course runs Y 2000 → -7466, Z 0 → 11491)
     local char = lp.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     if hrp then
@@ -1558,7 +1528,6 @@ local function doChallenge(name)
     if not inMooYork() then notify("Moo York", "First Enter Moo York", 4) return end
     local rProgress = getRiderProgress()
     if not rProgress then
-        -- wait a bit — RiderProgress may still be loading
         waitUntil(getRiderProgress, 10)
         rProgress = getRiderProgress()
     end
@@ -1792,7 +1761,6 @@ autoBtn.MouseButton1Click:Connect(function()
     task.spawn(runAll)
 end)
 
--- live status refresh
 task.spawn(function()
     while mooStatus:IsDescendantOf(game) do
         if not running then
