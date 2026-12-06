@@ -78,11 +78,24 @@ local function findRemotes()
 end
 findRemotes()
 
--- ═══════════ KEY SYSTEM — LED PANEL ═══════════
+-- ═══════════ KEY SYSTEM — COMPACT LED PANEL + PERMANENT SAVE ═══════════
 local keyVerified = false
 local VALID_KEY = "MOONEY-X8Q2-V7KP-4ZRM-91LT"
 local DISCORD_URL = "https://discord.gg/AUqu8YvHRw"
+local SAVE_FOLDER = "UndocallsHub"
+local SAVE_FILE   = SAVE_FOLDER .. "/key.dat"
 
+-- Permanent check — if a valid key was saved before, skip the panel entirely
+pcall(function()
+    if isfile and isfile(SAVE_FILE) and readfile then
+        local saved = (readfile(SAVE_FILE) or ""):gsub("%s+", ""):upper()
+        if saved == VALID_KEY then
+            keyVerified = true
+        end
+    end
+end)
+
+if not keyVerified then
 do
     local keyGui = Instance.new("ScreenGui")
     keyGui.Name = "UndocallKeySystem"
@@ -91,79 +104,62 @@ do
     keyGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     keyGui.DisplayOrder = 9999
     pcall(function() keyGui.Parent = gethui() end)
-    if not keyGui.Parent then
-        keyGui.Parent = lp:WaitForChild("PlayerGui")
-    end
+    if not keyGui.Parent then keyGui.Parent = lp:WaitForChild("PlayerGui") end
 
-    -- Dark backdrop
+    -- Backdrop
     local backdrop = Instance.new("Frame")
     backdrop.Size = UDim2.new(1, 0, 1, 0)
     backdrop.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    backdrop.BackgroundTransparency = 0.3
+    backdrop.BackgroundTransparency = 0.35
     backdrop.BorderSizePixel = 0
     backdrop.ZIndex = 1
     backdrop.Parent = keyGui
 
-    -- Glow halo behind panel
-    local halo = Instance.new("Frame")
-    halo.AnchorPoint = Vector2.new(0.5, 0.5)
-    halo.Position = UDim2.new(0.5, 0, 0.5, 0)
-    halo.Size = UDim2.new(0, 440, 0, 560)
-    halo.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
-    halo.BackgroundTransparency = 0.88
-    halo.BorderSizePixel = 0
-    halo.ZIndex = 1
-    halo.Parent = keyGui
-    Instance.new("UICorner", halo).CornerRadius = UDim.new(0, 30)
-
-    -- Outer LED border (rotating gradient)
+    -- Outer LED border
     local borderWrap = Instance.new("Frame")
     borderWrap.AnchorPoint = Vector2.new(0.5, 0.5)
     borderWrap.Position = UDim2.new(0.5, 0, 0.5, 0)
-    borderWrap.Size = UDim2.new(0, 380, 0, 500)
+    borderWrap.Size = UDim2.new(0, 290, 0, 360)
     borderWrap.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
     borderWrap.BorderSizePixel = 0
     borderWrap.ZIndex = 2
     borderWrap.Parent = keyGui
-    Instance.new("UICorner", borderWrap).CornerRadius = UDim.new(0, 20)
+    Instance.new("UICorner", borderWrap).CornerRadius = UDim.new(0, 14)
 
     local ledGrad = Instance.new("UIGradient")
     ledGrad.Rotation = 0
     ledGrad.Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 40, 40)),
-        ColorSequenceKeypoint.new(0.14, Color3.fromRGB(255, 90, 50)),
-        ColorSequenceKeypoint.new(0.28, Color3.fromRGB(255, 220, 100)),
-        ColorSequenceKeypoint.new(0.42, Color3.fromRGB(255, 120, 120)),
-        ColorSequenceKeypoint.new(0.57, Color3.fromRGB(220, 30, 30)),
-        ColorSequenceKeypoint.new(0.71, Color3.fromRGB(255, 180, 90)),
-        ColorSequenceKeypoint.new(0.85, Color3.fromRGB(255, 60, 60)),
+        ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 200, 90)),
+        ColorSequenceKeypoint.new(0.50, Color3.fromRGB(210, 30, 30)),
+        ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 140, 60)),
         ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 40, 40)),
     })
     ledGrad.Parent = borderWrap
 
     -- Inner panel
     local inner = Instance.new("Frame")
-    inner.Size = UDim2.new(1, -4, 1, -4)
-    inner.Position = UDim2.new(0, 2, 0, 2)
+    inner.Size = UDim2.new(1, -3, 1, -3)
+    inner.Position = UDim2.new(0, 1.5, 0, 1.5)
     inner.BackgroundColor3 = Color3.fromRGB(16, 8, 8)
     inner.BorderSizePixel = 0
     inner.ZIndex = 3
     inner.Parent = borderWrap
-    Instance.new("UICorner", inner).CornerRadius = UDim.new(0, 18)
+    Instance.new("UICorner", inner).CornerRadius = UDim.new(0, 13)
 
     local innerGrad = Instance.new("UIGradient")
     innerGrad.Rotation = 90
     innerGrad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(32, 14, 14)),
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(34, 14, 14)),
         ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 4, 4)),
     })
     innerGrad.Parent = inner
 
-    -- Icon ring with rotating glow
+    -- Icon ring
     local iconRing = Instance.new("Frame")
     iconRing.AnchorPoint = Vector2.new(0.5, 0)
-    iconRing.Position = UDim2.new(0.5, 0, 0, 26)
-    iconRing.Size = UDim2.new(0, 112, 0, 112)
+    iconRing.Position = UDim2.new(0.5, 0, 0, 18)
+    iconRing.Size = UDim2.new(0, 68, 0, 68)
     iconRing.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
     iconRing.BorderSizePixel = 0
     iconRing.ZIndex = 4
@@ -171,7 +167,6 @@ do
     Instance.new("UICorner", iconRing).CornerRadius = UDim.new(1, 0)
 
     local ringGrad = Instance.new("UIGradient")
-    ringGrad.Rotation = 0
     ringGrad.Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 60, 60)),
         ColorSequenceKeypoint.new(0.50, Color3.fromRGB(255, 210, 130)),
@@ -180,8 +175,8 @@ do
     ringGrad.Parent = iconRing
 
     local iconMask = Instance.new("Frame")
-    iconMask.Size = UDim2.new(1, -6, 1, -6)
-    iconMask.Position = UDim2.new(0, 3, 0, 3)
+    iconMask.Size = UDim2.new(1, -4, 1, -4)
+    iconMask.Position = UDim2.new(0, 2, 0, 2)
     iconMask.BackgroundColor3 = Color3.fromRGB(8, 4, 4)
     iconMask.BorderSizePixel = 0
     iconMask.ZIndex = 5
@@ -199,52 +194,43 @@ do
     iconImg.Parent = iconMask
     Instance.new("UICorner", iconImg).CornerRadius = UDim.new(1, 0)
 
-    -- Title with shimmer
+    -- Title
     local title = Instance.new("TextLabel")
     title.AnchorPoint = Vector2.new(0.5, 0)
-    title.Position = UDim2.new(0.5, 0, 0, 152)
-    title.Size = UDim2.new(1, -40, 0, 28)
+    title.Position = UDim2.new(0.5, 0, 0, 96)
+    title.Size = UDim2.new(1, -30, 0, 20)
     title.BackgroundTransparency = 1
     title.Text = "UNDOCALL'S HUB"
     title.TextColor3 = Color3.fromRGB(255, 245, 245)
     title.Font = Enum.Font.GothamBlack
-    title.TextSize = 22
+    title.TextSize = 16
     title.ZIndex = 4
     title.Parent = inner
 
-    local titleGrad = Instance.new("UIGradient")
-    titleGrad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 160, 160)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
-    })
-    titleGrad.Parent = title
-
     local subtitle = Instance.new("TextLabel")
     subtitle.AnchorPoint = Vector2.new(0.5, 0)
-    subtitle.Position = UDim2.new(0.5, 0, 0, 182)
-    subtitle.Size = UDim2.new(1, -40, 0, 16)
+    subtitle.Position = UDim2.new(0.5, 0, 0, 118)
+    subtitle.Size = UDim2.new(1, -30, 0, 12)
     subtitle.BackgroundTransparency = 1
-    subtitle.Text = "v8  ·  NO MERCY  ·  SECURE ACCESS"
+    subtitle.Text = "v8 · NO MERCY · ACCESS"
     subtitle.TextColor3 = Color3.fromRGB(255, 110, 110)
     subtitle.Font = Enum.Font.GothamBold
-    subtitle.TextSize = 11
+    subtitle.TextSize = 9
     subtitle.ZIndex = 4
     subtitle.Parent = inner
 
-    -- Input box with LED border
+    -- Input box
     local inputWrap = Instance.new("Frame")
     inputWrap.AnchorPoint = Vector2.new(0.5, 0)
-    inputWrap.Position = UDim2.new(0.5, 0, 0, 218)
-    inputWrap.Size = UDim2.new(1, -40, 0, 46)
+    inputWrap.Position = UDim2.new(0.5, 0, 0, 142)
+    inputWrap.Size = UDim2.new(1, -30, 0, 36)
     inputWrap.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
     inputWrap.BorderSizePixel = 0
     inputWrap.ZIndex = 4
     inputWrap.Parent = inner
-    Instance.new("UICorner", inputWrap).CornerRadius = UDim.new(0, 10)
+    Instance.new("UICorner", inputWrap).CornerRadius = UDim.new(0, 8)
 
     local inputGrad = Instance.new("UIGradient")
-    inputGrad.Rotation = 0
     inputGrad.Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 60, 60)),
         ColorSequenceKeypoint.new(0.50, Color3.fromRGB(255, 220, 120)),
@@ -259,19 +245,19 @@ do
     inputInner.BorderSizePixel = 0
     inputInner.ZIndex = 5
     inputInner.Parent = inputWrap
-    Instance.new("UICorner", inputInner).CornerRadius = UDim.new(0, 9)
+    Instance.new("UICorner", inputInner).CornerRadius = UDim.new(0, 7)
 
     local keyInput = Instance.new("TextBox")
     keyInput.AnchorPoint = Vector2.new(0.5, 0.5)
     keyInput.Position = UDim2.new(0.5, 0, 0.5, 0)
-    keyInput.Size = UDim2.new(1, -24, 1, -8)
+    keyInput.Size = UDim2.new(1, -16, 1, -6)
     keyInput.BackgroundTransparency = 1
     keyInput.Text = ""
-    keyInput.PlaceholderText = "Paste your key here..."
+    keyInput.PlaceholderText = "Paste key..."
     keyInput.PlaceholderColor3 = Color3.fromRGB(160, 100, 100)
     keyInput.TextColor3 = Color3.fromRGB(255, 240, 240)
     keyInput.Font = Enum.Font.GothamMedium
-    keyInput.TextSize = 14
+    keyInput.TextSize = 12
     keyInput.ClearTextOnFocus = false
     keyInput.ZIndex = 6
     keyInput.Parent = inputInner
@@ -279,18 +265,18 @@ do
     -- Enter Key button
     local verifyBtn = Instance.new("TextButton")
     verifyBtn.AnchorPoint = Vector2.new(0.5, 0)
-    verifyBtn.Position = UDim2.new(0.5, 0, 0, 283)
-    verifyBtn.Size = UDim2.new(1, -40, 0, 46)
+    verifyBtn.Position = UDim2.new(0.5, 0, 0, 190)
+    verifyBtn.Size = UDim2.new(1, -30, 0, 36)
     verifyBtn.BackgroundColor3 = Color3.fromRGB(200, 30, 30)
     verifyBtn.BorderSizePixel = 0
     verifyBtn.Text = "ENTER KEY"
     verifyBtn.TextColor3 = Color3.fromRGB(255, 245, 245)
     verifyBtn.Font = Enum.Font.GothamBold
-    verifyBtn.TextSize = 15
+    verifyBtn.TextSize = 13
     verifyBtn.AutoButtonColor = false
     verifyBtn.ZIndex = 4
     verifyBtn.Parent = inner
-    Instance.new("UICorner", verifyBtn).CornerRadius = UDim.new(0, 10)
+    Instance.new("UICorner", verifyBtn).CornerRadius = UDim.new(0, 8)
 
     local verifyStroke = Instance.new("UIStroke")
     verifyStroke.Color = Color3.fromRGB(255, 110, 110)
@@ -301,18 +287,18 @@ do
     -- Get Key button
     local getKeyBtn = Instance.new("TextButton")
     getKeyBtn.AnchorPoint = Vector2.new(0.5, 0)
-    getKeyBtn.Position = UDim2.new(0.5, 0, 0, 338)
-    getKeyBtn.Size = UDim2.new(1, -40, 0, 42)
+    getKeyBtn.Position = UDim2.new(0.5, 0, 0, 234)
+    getKeyBtn.Size = UDim2.new(1, -30, 0, 32)
     getKeyBtn.BackgroundColor3 = Color3.fromRGB(45, 85, 200)
     getKeyBtn.BorderSizePixel = 0
-    getKeyBtn.Text = "GET KEY  →  JOIN DISCORD"
+    getKeyBtn.Text = "GET KEY  →  DISCORD"
     getKeyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
     getKeyBtn.Font = Enum.Font.GothamBold
-    getKeyBtn.TextSize = 13
+    getKeyBtn.TextSize = 11
     getKeyBtn.AutoButtonColor = false
     getKeyBtn.ZIndex = 4
     getKeyBtn.Parent = inner
-    Instance.new("UICorner", getKeyBtn).CornerRadius = UDim.new(0, 10)
+    Instance.new("UICorner", getKeyBtn).CornerRadius = UDim.new(0, 8)
 
     local getKeyStroke = Instance.new("UIStroke")
     getKeyStroke.Color = Color3.fromRGB(120, 170, 255)
@@ -320,34 +306,33 @@ do
     getKeyStroke.Transparency = 0.2
     getKeyStroke.Parent = getKeyBtn
 
-    -- Status label
+    -- Status
     local statusLbl = Instance.new("TextLabel")
     statusLbl.AnchorPoint = Vector2.new(0.5, 0)
-    statusLbl.Position = UDim2.new(0.5, 0, 0, 390)
-    statusLbl.Size = UDim2.new(1, -40, 0, 22)
+    statusLbl.Position = UDim2.new(0.5, 0, 0, 274)
+    statusLbl.Size = UDim2.new(1, -30, 0, 16)
     statusLbl.BackgroundTransparency = 1
     statusLbl.Text = ""
     statusLbl.TextColor3 = Color3.fromRGB(255, 200, 100)
     statusLbl.Font = Enum.Font.GothamBold
-    statusLbl.TextSize = 12
-    statusLbl.TextWrapped = true
+    statusLbl.TextSize = 10
     statusLbl.ZIndex = 4
     statusLbl.Parent = inner
 
-    -- Discord footer
+    -- Footer
     local footer = Instance.new("TextLabel")
     footer.AnchorPoint = Vector2.new(0.5, 1)
-    footer.Position = UDim2.new(0.5, 0, 1, -18)
-    footer.Size = UDim2.new(1, -40, 0, 18)
+    footer.Position = UDim2.new(0.5, 0, 1, -14)
+    footer.Size = UDim2.new(1, -30, 0, 14)
     footer.BackgroundTransparency = 1
     footer.Text = "discord.gg/AUqu8YvHRw"
     footer.TextColor3 = Color3.fromRGB(140, 90, 90)
     footer.Font = Enum.Font.Gotham
-    footer.TextSize = 10
+    footer.TextSize = 9
     footer.ZIndex = 4
     footer.Parent = inner
 
-    -- Animation loop
+    -- Animation
     local animConn
     animConn = RunService.RenderStepped:Connect(function()
         if not keyGui.Parent then
@@ -360,14 +345,12 @@ do
         inputGrad.Rotation = (t * 260) % 360
         local pulse = 0.5 + 0.5 * math.sin(t * 3)
         verifyStroke.Transparency = 0.15 + 0.35 * pulse
-        local scale = 1 + 0.02 * math.sin(t * 4)
-        iconRing.Size = UDim2.new(0, 112 * scale, 0, 112 * scale)
     end)
 
     local function shake()
         local orig = borderWrap.Position
         for i = 1, 8 do
-            borderWrap.Position = UDim2.new(0.5, math.sin(i * 2) * 10, 0.5, math.sin(i * 2) * 4)
+            borderWrap.Position = UDim2.new(0.5, math.sin(i * 2) * 8, 0.5, math.sin(i * 2) * 3)
             task.wait(0.02)
         end
         borderWrap.Position = orig
@@ -383,7 +366,7 @@ do
         if verifying then return end
         local entered = (keyInput.Text or ""):gsub("%s+", ""):upper()
         if entered == "" then
-            setStatus("✕  Please enter a key", Color3.fromRGB(255, 90, 90))
+            setStatus("✕  Enter a key", Color3.fromRGB(255, 90, 90))
             shake()
             return
         end
@@ -394,12 +377,17 @@ do
         if entered == target then
             setStatus("✓  Access granted", Color3.fromRGB(120, 255, 140))
             pcall(function() playSound("rbxassetid://12221976") end)
-            task.wait(0.6)
+            -- Save permanently
+            pcall(function()
+                if not isfolder(SAVE_FOLDER) and makefolder then makefolder(SAVE_FOLDER) end
+                if writefile then writefile(SAVE_FILE, VALID_KEY) end
+            end)
+            task.wait(0.5)
             keyVerified = true
             if animConn then animConn:Disconnect() end
             keyGui:Destroy()
         else
-            setStatus("✕  Invalid key — try again", Color3.fromRGB(255, 90, 90))
+            setStatus("✕  Invalid key", Color3.fromRGB(255, 90, 90))
             pcall(function() playSound("rbxassetid://5410086084") end)
             shake()
             verifying = false
@@ -413,7 +401,7 @@ do
 
     getKeyBtn.MouseButton1Click:Connect(function()
         pcall(function() setclipboard(DISCORD_URL) end)
-        setStatus("✓  Discord link copied — paste in browser", Color3.fromRGB(120, 200, 255))
+        setStatus("✓  Link copied", Color3.fromRGB(120, 200, 255))
         pcall(function() notify("Key System", "Copied: " .. DISCORD_URL, 5) end)
     end)
 
@@ -430,13 +418,14 @@ do
         TweenService:Create(getKeyBtn, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(45, 85, 200)}):Play()
     end)
 
-    -- HARD GATE: block the entire hub until key passes
+    -- Hard gate
     while not keyVerified do
         task.wait(0.1)
     end
 end
--- ═══════════ END KEY SYSTEM ═══════════
+end
 
+-- ═══════════ END KEY SYSTEM ═══════════
 local hitboxSize = 10
 local hitboxTransparency = 0.9
 local hitboxEnabled = false
