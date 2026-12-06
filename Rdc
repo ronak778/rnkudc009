@@ -2816,6 +2816,339 @@ autoVictimToggle = addToggleRow(bonusPage, "Auto Victim (No Mercy)", function(en
         notify("Auto Victim", "ON — floating panel active", 3)
     else
         surpriseOn   = false
+
+-- ═══════════ BONUS PAGE ═══════════
+local bonusPage = addPage("Bonus")
+
+local function addWhitelist(name)
+    name = (name or ""):lower():gsub("^%s+", ""):gsub("%s+$", ""):gsub("@", "")
+    if #name == 0 then return false end
+    for _, n in ipairs(whitelist) do if n == name then return false end end
+    table.insert(whitelist, name); return true
+end
+
+local function removeWhitelist(name)
+    name = (name or ""):lower()
+    for i, n in ipairs(whitelist) do
+        if n == name then table.remove(whitelist, i); return true end
+    end
+    return false
+end
+
+local rebuildChips
+
+local function toggleWhitelistPlayer(plr)
+    if not plr or plr == lp then return end
+    if removeWhitelist(plr.Name) then
+        notify("Safe Player", "Removed — " .. plr.Name, 2)
+    else
+        addWhitelist(plr.Name)
+        notify("Safe Player", "Protected — " .. plr.Name, 2)
+    end
+    rebuildChips()
+end
+
+-- ── Safe player chips ──
+local chipScroll = Instance.new("ScrollingFrame")
+chipScroll.Size = UDim2.new(1, 0, 0, 100)
+chipScroll.BackgroundColor3 = Color3.fromRGB(14, 8, 8)
+chipScroll.BackgroundTransparency = 0.05
+chipScroll.BorderSizePixel = 0
+chipScroll.ScrollBarThickness = 3
+chipScroll.ScrollBarImageColor3 = COL.accentLight
+chipScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+chipScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+chipScroll.Parent = bonusPage
+Instance.new("UICorner", chipScroll).CornerRadius = UDim.new(0, 8)
+local chipStroke = Instance.new("UIStroke", chipScroll)
+chipStroke.Color = COL.accent; chipStroke.Thickness = 1.5; chipStroke.Transparency = 0.4
+
+local chipList = Instance.new("UIListLayout", chipScroll)
+chipList.Padding = UDim.new(0, 2)
+local chipPad = Instance.new("UIPadding", chipScroll)
+chipPad.PaddingTop = UDim.new(0, 6); chipPad.PaddingBottom = UDim.new(0, 6)
+chipPad.PaddingLeft = UDim.new(0, 6); chipPad.PaddingRight = UDim.new(0, 6)
+
+local emptyChipLbl = Instance.new("TextLabel")
+emptyChipLbl.Size = UDim2.new(1, -8, 0, 20)
+emptyChipLbl.BackgroundTransparency = 1
+emptyChipLbl.Text = "No safe players — click a player to protect them"
+emptyChipLbl.TextColor3 = COL.textDim
+emptyChipLbl.Font = Enum.Font.Gotham
+emptyChipLbl.TextSize = 11
+emptyChipLbl.TextWrapped = true
+emptyChipLbl.Parent = chipScroll
+
+rebuildChips = function()
+    for _, c in ipairs(chipScroll:GetChildren()) do
+        if c:IsA("Frame") then c:Destroy() end
+    end
+    emptyChipLbl.Visible = (#whitelist == 0)
+    for i, name in ipairs(whitelist) do
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, 0, 0, 24)
+        row.BackgroundColor3 = Color3.fromRGB(50, 15, 15)
+        row.BackgroundTransparency = 0.1
+        row.LayoutOrder = i
+        row.Parent = chipScroll
+        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+        local nameLbl = Instance.new("TextLabel")
+        nameLbl.Size = UDim2.new(1, -34, 1, 0)
+        nameLbl.Position = UDim2.new(0, 10, 0, 0)
+        nameLbl.BackgroundTransparency = 1
+        nameLbl.Text = "🛡  " .. name
+        nameLbl.TextColor3 = COL.accentLight
+        nameLbl.Font = Enum.Font.GothamBold
+        nameLbl.TextSize = 12
+        nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+        nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+        nameLbl.Parent = row
+
+        local removeBtn = Instance.new("TextButton")
+        removeBtn.Size = UDim2.new(0, 20, 0, 20)
+        removeBtn.Position = UDim2.new(1, -26, 0.5, -10)
+        removeBtn.BackgroundColor3 = COL.red
+        removeBtn.BackgroundTransparency = 0.1
+        removeBtn.Text = "×"
+        removeBtn.TextColor3 = Color3.fromRGB(255,255,255)
+        removeBtn.Font = Enum.Font.GothamBold
+        removeBtn.TextSize = 13
+        removeBtn.AutoButtonColor = false
+        removeBtn.Parent = row
+        Instance.new("UICorner", removeBtn).CornerRadius = UDim.new(1, 0)
+        local captured = name
+        removeBtn.MouseButton1Click:Connect(function()
+            removeWhitelist(captured); rebuildChips(); playSound("rbxassetid://12221976")
+        end)
+    end
+end
+rebuildChips()
+
+-- ── No Mercy search ──
+local nmSearchBox = Instance.new("TextBox")
+nmSearchBox.Size = UDim2.new(1, 0, 0, 36); nmSearchBox.BackgroundColor3 = COL.card; nmSearchBox.BackgroundTransparency = 0.05
+nmSearchBox.PlaceholderText = "Type @name for No Mercy"; nmSearchBox.Text = ""; nmSearchBox.TextColor3 = COL.text
+nmSearchBox.PlaceholderColor3 = COL.textDim; nmSearchBox.Font = Enum.Font.GothamMedium; nmSearchBox.TextSize = 13
+nmSearchBox.ClearTextOnFocus = false; nmSearchBox.Parent = bonusPage
+Instance.new("UICorner", nmSearchBox).CornerRadius = UDim.new(0, 8)
+local nmS = Instance.new("UIStroke", nmSearchBox); nmS.Color = COL.border; nmS.Thickness = 1; nmS.Transparency = 0.5
+
+nmSearchBox.FocusLost:Connect(function(enterPressed)
+    if enterPressed then
+        local text = nmSearchBox.Text
+        if #text < 2 then notify("Error", "Name too short.", 2); return end
+        local found = smartFind(text)
+        if found then
+            noMercyTargetPlayer = found
+            noMercyTargetName = found.Name
+            nmSearchBox.Text = "@" .. found.Name
+            notify("No Mercy", "Target set to " .. found.Name, 2)
+            if noMercyTargetToggle then noMercyTargetToggle.set(true) end
+        else
+            notify("Not Found", "No player found.", 3)
+        end
+    end
+end)
+
+-- ── No Mercy toggle ──
+noMercyTargetToggle = addToggleRow(bonusPage, "No Mercy Target", function(enabled)
+    if enabled and not keyVerified then notify("Locked", "Enter key first", 3); noMercyTargetToggle.set(false); return end
+    if enabled then
+        if not noMercyTargetPlayer or not noMercyTargetPlayer.Parent then
+            notify("Error", "Type a valid name first!", 3); noMercyTargetToggle.set(false); return
+        end
+        if autoVictim and autoVictimToggle then autoVictimToggle.set(false) end
+        noMercyTargetOn = true
+    else
+        noMercyTargetOn = false
+        if not autoVictim then
+            surpriseOn = false; ghostTarget = nil; victimLocked = false
+        end
+    end
+end)
+
+-- ── Friendly Fire ──
+addToggleRow(bonusPage, "Friendly Fire", function(enabled)
+    friendlyFireEnabled = enabled
+    notify("Friendly Fire", enabled and "ON — friends targetable" or "OFF — friends safe", 3)
+end)
+
+-- ── Click Player to Safe ──
+addToggleRow(bonusPage, "Click Player to Safe", function(enabled)
+    clickWhitelistMode = enabled
+    notify("Click to Safe", enabled and "Click a player to protect/unprotect" or "Off", 3)
+end)
+
+-- ═══════════ AUTO VICTIM FLOATING PANEL ═══════════
+local avPanelRef
+local avMiniSwitchBgRef, avMiniKnobRef
+
+do
+    local panel = Instance.new("Frame")
+    panel.Name = "AutoVictimPanel"
+    panel.Size = UDim2.new(0, 220, 0, 96)
+    panel.Position = UDim2.new(0, 20, 0.5, -48)
+    panel.BackgroundColor3 = COL.sidebar
+    panel.BackgroundTransparency = 0.05
+    panel.BorderSizePixel = 0
+    panel.Active = true
+    panel.Visible = false
+    panel.Parent = ScreenGui
+    Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
+    local ps = Instance.new("UIStroke", panel)
+    ps.Color = COL.accent; ps.Thickness = 1.5; ps.Transparency = 0.2
+
+    -- Draggable
+    do
+        local dragging, dragStart, startPos
+        panel.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+               or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                dragStart = input.Position
+                startPos = panel.Position
+                input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then dragging = false end
+                end)
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(input)
+            if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+                             or input.UserInputType == Enum.UserInputType.Touch) then
+                local delta = input.Position - dragStart
+                panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X,
+                                            startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            end
+        end)
+    end
+
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, -30, 0, 18)
+    title.Position = UDim2.new(0, 8, 0, 5)
+    title.BackgroundTransparency = 1
+    title.Text = "AUTO VICTIM"
+    title.TextColor3 = COL.accentLight
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 11
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.Parent = panel
+
+    local closeB = Instance.new("TextButton")
+    closeB.Size = UDim2.new(0, 18, 0, 18)
+    closeB.Position = UDim2.new(1, -24, 0, 4)
+    closeB.BackgroundColor3 = Color3.fromRGB(120, 20, 20)
+    closeB.Text = "×"
+    closeB.TextColor3 = COL.text
+    closeB.Font = Enum.Font.GothamBold
+    closeB.TextSize = 12
+    closeB.AutoButtonColor = false
+    closeB.Parent = panel
+    Instance.new("UICorner", closeB).CornerRadius = UDim.new(1, 0)
+    closeB.MouseButton1Click:Connect(function() panel.Visible = false end)
+
+    local victimLbl = Instance.new("TextLabel")
+    victimLbl.Name = "VictimLabel"
+    victimLbl.Size = UDim2.new(1, -16, 0, 24)
+    victimLbl.Position = UDim2.new(0, 8, 0, 28)
+    victimLbl.BackgroundColor3 = COL.card
+    victimLbl.BackgroundTransparency = 0.15
+    victimLbl.Text = "No target"
+    victimLbl.TextColor3 = COL.text
+    victimLbl.Font = Enum.Font.GothamBold
+    victimLbl.TextSize = 12
+    victimLbl.TextXAlignment = Enum.TextXAlignment.Left
+    victimLbl.Parent = panel
+    Instance.new("UICorner", victimLbl).CornerRadius = UDim.new(0, 6)
+    Instance.new("UIPadding", victimLbl).PaddingLeft = UDim.new(0, 8)
+
+    local statusLbl2 = Instance.new("TextLabel")
+    statusLbl2.Name = "StatusLabel"
+    statusLbl2.Size = UDim2.new(0, 100, 0, 18)
+    statusLbl2.Position = UDim2.new(0, 8, 0, 60)
+    statusLbl2.BackgroundTransparency = 1
+    statusLbl2.Text = "Idle"
+    statusLbl2.TextColor3 = COL.textDim
+    statusLbl2.Font = Enum.Font.GothamBold
+    statusLbl2.TextSize = 11
+    statusLbl2.TextXAlignment = Enum.TextXAlignment.Left
+    statusLbl2.Parent = panel
+
+    local switchBg = Instance.new("Frame")
+    switchBg.Name = "MiniSwitch"
+    switchBg.Size = UDim2.new(0, 36, 0, 19)
+    switchBg.Position = UDim2.new(1, -50, 0, 60)
+    switchBg.BackgroundColor3 = Color3.fromRGB(55, 20, 20)
+    switchBg.BorderSizePixel = 0
+    switchBg.Parent = panel
+    Instance.new("UICorner", switchBg).CornerRadius = UDim.new(1, 0)
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 13, 0, 13)
+    knob.Position = UDim2.new(0, 3, 0.5, -6)
+    knob.BackgroundColor3 = COL.textDim
+    knob.BorderSizePixel = 0
+    knob.Parent = switchBg
+    Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+
+    -- Click anywhere on panel body (not the switch itself, not close) to toggle
+    local toggleArea = Instance.new("TextButton")
+    toggleArea.Size = UDim2.new(1, -60, 0, 30)
+    toggleArea.Position = UDim2.new(0, 0, 0, 55)
+    toggleArea.BackgroundTransparency = 1
+    toggleArea.Text = ""
+    toggleArea.Parent = panel
+    toggleArea.MouseButton1Click:Connect(function()
+        if autoVictimToggle then
+            autoVictimToggle.set(not autoVictim)
+        end
+    end)
+
+    avPanelRef = panel
+    avMiniSwitchBgRef = switchBg
+    avMiniKnobRef = knob
+end
+
+-- Real implementation — overrides the empty stub from top of file
+updateAvPanelVictim = function(name)
+    if not avPanelRef then return end
+    local lbl = avPanelRef:FindFirstChild("VictimLabel")
+    local sl = avPanelRef:FindFirstChild("StatusLabel")
+    if lbl then
+        if name and name ~= "" then
+            lbl.Text = "@ " .. name
+            lbl.TextColor3 = COL.accentLight
+        else
+            lbl.Text = "No target"
+            lbl.TextColor3 = COL.text
+        end
+    end
+    if sl then
+        if ghostTarget and ghostTarget.Parent and name and name ~= "" then
+            sl.Text = "Attacking"
+            sl.TextColor3 = COL.green
+        else
+            sl.Text = "Idle"
+            sl.TextColor3 = COL.textDim
+        end
+    end
+end
+
+-- ── Auto Victim toggle ──
+autoVictimToggle = addToggleRow(bonusPage, "Auto Victim (No Mercy)", function(enabled)
+    if enabled and not keyVerified then notify("Locked", "Enter key first", 3); autoVictimToggle.set(false); return end
+
+    if enabled and noMercyTargetOn then
+        if noMercyTargetToggle then noMercyTargetToggle.set(false) end
+    end
+
+    autoVictim = enabled
+    if enabled then
+        if avPanelRef then avPanelRef.Visible = true end
+        updateAvPanelVictim(nil)
+        notify("Auto Victim", "ON — floating panel active", 3)
+    else
+        surpriseOn   = false
         victimLocked = false
         ghostTarget  = nil
         ATK.last     = nil
@@ -2855,6 +3188,88 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
         obj = obj.Parent
     end
     if plr then toggleWhitelistPlayer(plr) end
+end)
+
+-- ═══════════ AUTO VICTIM / NO MERCY HEARTBEAT ═══════════
+task.spawn(function()
+    while true do
+        task.wait(0.12)
+        if not keyVerified then continue end
+
+        local active = autoVictim or noMercyTargetOn
+        if not active then continue end
+
+        -- Resolve target
+        local victim = nil
+        if noMercyTargetOn and noMercyTargetPlayer and noMercyTargetPlayer.Parent then
+            victim = noMercyTargetPlayer
+        elseif autoVictim then
+            -- Auto: pick nearest enemy to last attacker or nearest
+            local myChar = lp.Character
+            local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
+            if not myHRP then continue end
+            local myPos = myHRP.Position
+            local bestDist, bestPlr = math.huge, nil
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= lp and isEnemy(p) and p.Character then
+                    local ihrp = p.Character:FindFirstChild("HumanoidRootPart")
+                    local ih = p.Character:FindFirstChildOfClass("Humanoid")
+                    if ihrp and ih and ih.Health > 0 then
+                        local d = (ihrp.Position - myPos).Magnitude
+                        if d < bestDist and d < AV.NEAR_RADIUS then
+                            bestDist, bestPlr = d, p
+                        end
+                    end
+                end
+            end
+            victim = bestPlr
+        end
+
+        if victim and victim.Parent then
+            ghostTarget = victim
+            updateAvPanelVictim(victim.Name)
+
+            local vchar = victim.Character
+            local vhrp = vchar and vchar:FindFirstChild("HumanoidRootPart")
+            local vhum = vchar and vchar:FindFirstChildOfClass("Humanoid")
+            local myChar = lp.Character
+            local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
+
+            if vhrp and vhum and vhum.Health > 0 and myHRP then
+                local dist = (vhrp.Position - myHRP.Position).Magnitude
+                if dist <= AV.NEAR_RADIUS then
+                    -- Teleport close & fire attack
+                    if dist > AV.COMBAT_RANGE then
+                        pcall(function()
+                            local dir = (vhrp.Position - myHRP.Position).Unit
+                            myHRP.CFrame = CFrame.lookAt(vhrp.Position - dir * (AV.COMBAT_RANGE - 2), vhrp.Position)
+                        end)
+                    end
+                    if FlingRE then
+                        local now = tick()
+                        if now - ATK.time > avRnd(AV.HIT_GAP_MIN, AV.HIT_GAP_MAX) then
+                            ATK.time = now
+                            ATK.last = victim
+                            pcall(function() FlingRE:FireServer(vhrp) end)
+                        end
+                    end
+                end
+            end
+
+            -- HP gate: if our HP drops low, fire spawner
+            local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+            if myHum and myHum.Health > 0 and (myHum.Health / myHum.MaxHealth) < AV.SPAWNER_HP_TRIGGER then
+                if SpawnerRE and (tick() - spawnerState.lastFire) > spawnerState.nextWait then
+                    spawnerState.lastFire = tick()
+                    spawnerState.nextWait = avRnd(AV.SPAWNER_MIN, AV.SPAWNER_MAX)
+                    pcall(function() SpawnerRE:FireServer() end)
+                end
+            end
+        else
+            ghostTarget = nil
+            updateAvPanelVictim(nil)
+        end
+    end
 end)
 
 -- ═══════════ PAGE ORDER ═══════════
