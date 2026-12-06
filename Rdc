@@ -1,4 +1,4 @@
--- ═══════════ UNDOCALL'S HUB V8 — SPIDERWEB ═══════════
+-- UNDOCALL'S HUB V8 -- SPIDERWEB
 local StarterGui = game:GetService("StarterGui")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -13,7 +13,7 @@ while not lp do task.wait() lp = Players.LocalPlayer end
 
 local ARENA_TELEPORT = Vector3.new(-760, 14, 2040)
 
--- ═══════════ STATE ═══════════
+-- ===== STATE =====
 local whitelist = {}
 local friendlyFireEnabled = false
 local friendProtectionEnabled = true
@@ -65,7 +65,7 @@ end
 local FlingRE, RespawnRE, SpawnerRE, BadgeRE, FXRE, HitFXRE
 local remotesFound = false
 
--- ═══ LAZY REMOTE SCAN — never runs at startup (crash fix) ═══
+-- === LAZY REMOTE SCAN ===
 local function findRemotes(force)
     if remotesFound and not force then return end
     for _, obj in pairs(game:GetDescendants()) do
@@ -192,7 +192,7 @@ local function applyPotatoGraphics()
         end
     end
     pcall(function() settings().Rendering.QualityLevel = 1 end)
-    notify("AntiLag", "Potato mode ON · " .. killed .. " effects off", 3)
+    notify("AntiLag", "Potato mode ON - " .. killed .. " effects off", 3)
 end
 
 -- Invisible Logic
@@ -465,13 +465,26 @@ local function smartFind(input)
     return nil
 end
 
--- ═══════════ UI SETUP — HIGH CONTRAST RED ═══════════
+-- ===== UI SETUP =====
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "UndocallsHubV8"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.IgnoreGuiInset = true
-pcall(function() ScreenGui.Parent = gethui() end)
-if not ScreenGui.Parent then ScreenGui.Parent = lp:WaitForChild("PlayerGui") end
+
+local function safeParent(gui)
+    local ok, protectedGui = pcall(function() return gethui() end)
+    if ok and protectedGui then
+        gui.Parent = protectedGui
+    else
+        local okCore, core = pcall(function() return game:GetService("CoreGui") end)
+        if okCore and core then
+            gui.Parent = core
+        else
+            gui.Parent = lp:WaitForChild("PlayerGui")
+        end
+    end
+end
+safeParent(ScreenGui)
 
 local COL = {
     bg          = Color3.fromRGB(15, 5, 5),
@@ -555,7 +568,7 @@ local hVersion = Instance.new("TextLabel")
 hVersion.Size = UDim2.new(0, 200, 0, 14)
 hVersion.Position = UDim2.new(0, 50, 0, 28)
 hVersion.BackgroundTransparency = 1
-hVersion.Text = "v8  NO MERCY  ·  MOO YORK"
+hVersion.Text = "v8  NO MERCY  -  MOO YORK"
 hVersion.TextColor3 = COL.accentLight
 hVersion.Font = Enum.Font.GothamBold
 hVersion.TextSize = 11
@@ -567,7 +580,7 @@ minimizeBtn.Size = UDim2.new(0, 28, 0, 28)
 minimizeBtn.Position = UDim2.new(1, -68, 0.5, -14)
 minimizeBtn.BackgroundColor3 = Color3.fromRGB(60, 50, 10)
 minimizeBtn.BackgroundTransparency = 0.1
-minimizeBtn.Text = "−"
+minimizeBtn.Text = "-"
 minimizeBtn.TextColor3 = Color3.fromRGB(255, 220, 60)
 minimizeBtn.Font = Enum.Font.GothamBold
 minimizeBtn.TextSize = 16
@@ -580,7 +593,7 @@ closeBtn.Size = UDim2.new(0, 28, 0, 28)
 closeBtn.Position = UDim2.new(1, -36, 0.5, -14)
 closeBtn.BackgroundColor3 = Color3.fromRGB(160, 25, 25)
 closeBtn.BackgroundTransparency = 0.1
-closeBtn.Text = "×"
+closeBtn.Text = "X"
 closeBtn.TextColor3 = COL.text
 closeBtn.Font = Enum.Font.GothamBold
 closeBtn.TextSize = 16
@@ -847,7 +860,7 @@ local function addValueRow(page, name, initialVal, minVal, maxVal, step, onChang
 
     local minusBtn = Instance.new("TextButton")
     minusBtn.Size = UDim2.new(0, 32, 0, 28); minusBtn.Position = UDim2.new(1, -74, 0.5, -14)
-    minusBtn.BackgroundColor3 = COL.btnBg; minusBtn.BackgroundTransparency = 0.1; minusBtn.Text = "−"
+    minusBtn.BackgroundColor3 = COL.btnBg; minusBtn.BackgroundTransparency = 0.1; minusBtn.Text = "-"
     minusBtn.TextColor3 = COL.text; minusBtn.Font = Enum.Font.GothamBold; minusBtn.TextSize = 16; minusBtn.AutoButtonColor = false; minusBtn.Parent = row
     Instance.new("UICorner", minusBtn).CornerRadius = UDim.new(0, 6)
 
@@ -887,7 +900,7 @@ local function addButtonRow(page, name, callback)
     return btn
 end
 
--- ═══════════ SPIDERWEB DRAWER ═══════════
+-- ===== SPIDERWEB DRAWER =====
 local function drawSpiderweb(parent, pixelSize, opacity)
     local web = Instance.new("Frame")
     web.Name = "Spiderweb"
@@ -931,7 +944,7 @@ local function drawSpiderweb(parent, pixelSize, opacity)
     return web
 end
 
--- ═══════════ MAIN PAGE ═══════════
+-- ===== MAIN PAGE =====
 local mainPage = addPage("Main")
 addValueRow(mainPage, "Hitbox", 10, 1, 50, 5, function(val) hitboxSize = val; if hitboxEnabled then applyHitboxesToAllPlayers() end end)
 addToggleRow(mainPage, "Enable Hitbox", function(enabled) toggleHitboxes(enabled) end)
@@ -942,7 +955,7 @@ addToggleRow(mainPage, "Invisible", function(enabled)
     notify("Invisible", enabled and "ON" or "OFF", 2)
 end)
 
--- ═══════════ COMBAT PAGE ═══════════
+-- ===== COMBAT PAGE =====
 local combatPage = addPage("Combat")
 
 addButtonRow(combatPage, "Force Teleport to Arena", function()
@@ -1026,7 +1039,7 @@ targetLockToggle = addToggleRow(combatPage, "Enable Target Lock", function(enabl
     end
 end)
 
--- ═══════════ MOVEMENT PAGE ═══════════
+-- ===== MOVEMENT PAGE =====
 local movePage = addPage("Movement")
 addToggleRow(movePage, "Fly V3", function(enabled) if enabled then startFlyV3() else stopFlyV3() end end)
 addValueRow(movePage, "Speed", 1, 1, 10, 1, function(val) FLY.speed = val; if FLY.active then stopFlyV3(); task.wait(0.1); startFlyV3() end end)
@@ -1039,14 +1052,14 @@ Instance.new("UICorner", upDownRow).CornerRadius = UDim.new(0, 8)
 local upBtn = Instance.new("TextButton")
 upBtn.Size = UDim2.new(0, 100, 0, 30); upBtn.Position = UDim2.new(0, 10, 0.5, -15)
 upBtn.BackgroundColor3 = Color3.fromRGB(50, 160, 90); upBtn.BackgroundTransparency = 0.1
-upBtn.Text = "▲ Up"; upBtn.TextColor3 = Color3.fromRGB(255,255,255); upBtn.Font = Enum.Font.GothamBold; upBtn.TextSize = 13
+upBtn.Text = "Up"; upBtn.TextColor3 = Color3.fromRGB(255,255,255); upBtn.Font = Enum.Font.GothamBold; upBtn.TextSize = 13
 upBtn.AutoButtonColor = false; upBtn.Parent = upDownRow
 Instance.new("UICorner", upBtn).CornerRadius = UDim.new(0, 6)
 
 local downBtn = Instance.new("TextButton")
 downBtn.Size = UDim2.new(0, 100, 0, 30); downBtn.Position = UDim2.new(1, -110, 0.5, -15)
 downBtn.BackgroundColor3 = Color3.fromRGB(160, 90, 30); downBtn.BackgroundTransparency = 0.1
-downBtn.Text = "▼ Down"; downBtn.TextColor3 = Color3.fromRGB(255,255,255); downBtn.Font = Enum.Font.GothamBold; downBtn.TextSize = 13
+downBtn.Text = "Down"; downBtn.TextColor3 = Color3.fromRGB(255,255,255); downBtn.Font = Enum.Font.GothamBold; downBtn.TextSize = 13
 downBtn.AutoButtonColor = false; downBtn.Parent = upDownRow
 Instance.new("UICorner", downBtn).CornerRadius = UDim.new(0, 6)
 
@@ -1069,23 +1082,23 @@ addToggleRow(movePage, "Super Power", function(enabled)
 end)
 addToggleRow(movePage, "Infinite Jump", function(enabled) getgenv().infiniteJumpEnabled = enabled end)
 
--- ═══════════ MISC PAGE ═══════════
+-- ===== MISC PAGE =====
 local miscPage = addPage("Misc")
 addButtonRow(miscPage, "AntiLag (Potato Mode)", function() applyPotatoGraphics() end)
 addButtonRow(miscPage, "AntiKick", function()
-    notify("AntiKick", "Shield active — blocking false kicks", 5)
+    notify("AntiKick", "Shield active - blocking false kicks", 5)
     loadstring(game:HttpGet("https://raw.githubusercontent.com/OBFhm5650lol/AntickLol/refs/heads/main/Anticklol"))()
 end)
 
--- ═══════════ SURPRISE PAGE ═══════════
+-- ===== SURPRISE PAGE =====
 local surprisePage = addPage("Surprise")
 
--- ── FREE JESTER CLAIM ──
+-- FREE JESTER CLAIM
 local claimBtn = Instance.new("TextButton")
 claimBtn.Size = UDim2.new(1, 0, 0, 40); claimBtn.BackgroundColor3 = COL.accentDark; claimBtn.BackgroundTransparency = 0.05
 claimBtn.TextColor3 = COL.text; claimBtn.Font = Enum.Font.GothamBold; claimBtn.TextSize = 14
 claimBtn.TextStrokeColor3 = Color3.fromRGB(60, 0, 0); claimBtn.TextStrokeTransparency = 0.5
-claimBtn.Text = "☠  FREE JESTER CLAIM"; claimBtn.AutoButtonColor = false; claimBtn.Parent = surprisePage
+claimBtn.Text = "FREE JESTER CLAIM"; claimBtn.AutoButtonColor = false; claimBtn.Parent = surprisePage
 Instance.new("UICorner", claimBtn).CornerRadius = UDim.new(0, 8)
 local cbS2 = Instance.new("UIStroke", claimBtn); cbS2.Color = COL.accent; cbS2.Thickness = 1
 
@@ -1098,7 +1111,7 @@ claimBtn.MouseButton1Click:Connect(function()
     local char = lp.Character; local hrp = char and char:FindFirstChild("HumanoidRootPart")
     if not hrp then return end
     if hrp.Position.Z > -1000 then
-        statusLbl.Visible = true; statusLbl.Text = "❌ Must be inside the maze!"; statusLbl.TextColor3 = COL.red
+        statusLbl.Visible = true; statusLbl.Text = "Must be inside the maze!"; statusLbl.TextColor3 = COL.red
         task.delay(3, function() statusLbl.Visible = false end); return
     end
     statusLbl.Visible = true; claimBtn.Text = "CLAIMING..."; claimBtn.BackgroundColor3 = Color3.fromRGB(120, 90, 10)
@@ -1127,19 +1140,19 @@ claimBtn.MouseButton1Click:Connect(function()
             pcall(function() RespawnRE2:FireServer() end)
         end)
         if success then
-            statusLbl.Text = "✅ Skins claimed!"; statusLbl.TextColor3 = COL.green
-            claimBtn.Text = "☠  FREE JESTER CLAIM"; claimBtn.BackgroundColor3 = COL.accentDark
+            statusLbl.Text = "Skins claimed!"; statusLbl.TextColor3 = COL.green
+            claimBtn.Text = "FREE JESTER CLAIM"; claimBtn.BackgroundColor3 = COL.accentDark
             notify("Surprise", "Claim sequence finished!", 4)
             task.delay(4, function() statusLbl.Visible = false end)
         else
-            statusLbl.Text = "❌ Error: " .. tostring(err); statusLbl.TextColor3 = COL.red
-            claimBtn.Text = "☠  FREE JESTER CLAIM"; claimBtn.BackgroundColor3 = COL.accentDark
+            statusLbl.Text = "Error: " .. tostring(err); statusLbl.TextColor3 = COL.red
+            claimBtn.Text = "FREE JESTER CLAIM"; claimBtn.BackgroundColor3 = COL.accentDark
             task.delay(4, function() statusLbl.Visible = false end)
         end
     end)
 end)
 
--- ═══════════ DR. GREEN (LAZY MUTATION HOOK — crash fix) ═══════════
+-- DR. GREEN (LAZY MUTATION HOOK)
 local mt, oldNamecall, mutationHookInstalled = nil, nil, false
 
 local function installMutationHook()
@@ -1192,9 +1205,7 @@ mutationToggle = addToggleRow(surprisePage, "Dr. Green", function(enabled)
     end
 end)
 
--- ═══════════ MOO YORK — SPIDERWEB EXTREME RED ═══════════
-
--- Tunables
+-- ===== MOO YORK -- SPIDERWEB EXTREME RED =====
 local RAY_UP       = 30
 local RAY_LEN      = 120
 local HOVER        = 4
@@ -1214,7 +1225,6 @@ local RELEASE_MARGIN      = 0.25
 local KEY_OVERRIDE        = {}
 local TRICKS_GOAL         = 100000
 
--- ── Detection — multi-signal so it can't false-negative ──
 local function getRiderProgress()
     return ReplicatedStorage:FindFirstChild("RiderProgress")
 end
@@ -1236,7 +1246,6 @@ end
 
 local running = false
 
--- ── Spiderweb hero banner ──
 local mooBanner = Instance.new("Frame")
 mooBanner.Size = UDim2.new(1, 0, 0, 56)
 mooBanner.BackgroundColor3 = COL.deepRed
@@ -1250,7 +1259,6 @@ mooBannerStroke.Color = COL.webRed
 mooBannerStroke.Thickness = 2
 mooBannerStroke.Transparency = 0
 
--- spiderweb background — two halves so it looks dense
 local webLeft = drawSpiderweb(mooBanner, 90, 0.55)
 webLeft.Position = UDim2.new(0, -15, 0.5, -45)
 local webRight = drawSpiderweb(mooBanner, 90, 0.55)
@@ -1258,12 +1266,11 @@ webRight.Position = UDim2.new(1, -75, 0.5, -45)
 local webCenter = drawSpiderweb(mooBanner, 120, 0.35)
 webCenter.Position = UDim2.new(0.5, -60, 0.5, -60)
 
--- banner text
 local mooTitle = Instance.new("TextLabel")
 mooTitle.Size = UDim2.new(1, -10, 0, 22)
 mooTitle.Position = UDim2.new(0, 5, 0, 8)
 mooTitle.BackgroundTransparency = 1
-mooTitle.Text = "🕸  M O O   Y O R K  🕸"
+mooTitle.Text = "M O O   Y O R K"
 mooTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 mooTitle.TextStrokeColor3 = Color3.fromRGB(80, 0, 0)
 mooTitle.TextStrokeTransparency = 0.3
@@ -1277,7 +1284,7 @@ local mooSubtitle = Instance.new("TextLabel")
 mooSubtitle.Size = UDim2.new(1, -10, 0, 16)
 mooSubtitle.Position = UDim2.new(0, 5, 0, 32)
 mooSubtitle.BackgroundTransparency = 1
-mooSubtitle.Text = "AUTO COMPLETE — 3 ROUNDS"
+mooSubtitle.Text = "AUTO COMPLETE - 3 ROUNDS"
 mooSubtitle.TextColor3 = Color3.fromRGB(255, 180, 180)
 mooSubtitle.TextStrokeColor3 = Color3.fromRGB(80, 0, 0)
 mooSubtitle.TextStrokeTransparency = 0.4
@@ -1287,7 +1294,6 @@ mooSubtitle.TextXAlignment = Enum.TextXAlignment.Center
 mooSubtitle.ZIndex = 5
 mooSubtitle.Parent = mooBanner
 
--- ── Status label ──
 local mooStatus = Instance.new("TextLabel")
 mooStatus.Size = UDim2.new(1, 0, 0, 52)
 mooStatus.BackgroundColor3 = Color3.fromRGB(20, 0, 0)
@@ -1310,7 +1316,6 @@ mooStatusStroke.Transparency = 0.5
 
 local function setStatus(txt) mooStatus.Text = ">> " .. txt end
 
--- ── The big spiderweb autocomplete button ──
 local autoBtn = Instance.new("TextButton")
 autoBtn.Size = UDim2.new(1, 0, 0, 54)
 autoBtn.BackgroundColor3 = Color3.fromRGB(80, 0, 0)
@@ -1326,14 +1331,13 @@ autoBtnStroke.Color = Color3.fromRGB(255, 0, 0)
 autoBtnStroke.Thickness = 2.5
 autoBtnStroke.Transparency = 0
 
--- spiderweb inside button
 drawSpiderweb(autoBtn, 54, 0.45)
 
 local autoBtnLabel = Instance.new("TextLabel")
 autoBtnLabel.Size = UDim2.new(1, -10, 1, 0)
 autoBtnLabel.Position = UDim2.new(0, 5, 0, 0)
 autoBtnLabel.BackgroundTransparency = 1
-autoBtnLabel.Text = "🕸  AUTO COMPLETE MOO YORK  🕸"
+autoBtnLabel.Text = "AUTO COMPLETE MOO YORK"
 autoBtnLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 autoBtnLabel.TextStrokeColor3 = Color3.fromRGB(80, 0, 0)
 autoBtnLabel.TextStrokeTransparency = 0.2
@@ -1353,7 +1357,6 @@ autoBtn.MouseLeave:Connect(function()
     TweenService:Create(autoBtn, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = UDim2.new(1, 0, 0, 54), BackgroundColor3 = Color3.fromRGB(80, 0, 0)}):Play()
 end)
 
--- ── Pure helpers ──
 local function lineHeight(a, b, p)
     local ab = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
     local len2 = ab:Dot(ab)
@@ -1522,7 +1525,6 @@ local function loadGoal()
     end)
 end
 
--- ── Core runner ──
 local function doChallenge(name)
     if running then return end
     if not inMooYork() then notify("Moo York", "First Enter Moo York", 4) return end
@@ -1539,14 +1541,14 @@ local function doChallenge(name)
     local progressTarget = (name == "Tricks") and TRICKS_GOAL or 36800
 
     for attempt = 1, 4 do
-        if not inMooYork() then setStatus("left Moo York — stopped") break end
-        setStatus(name .. " — attempt " .. attempt .. "/4")
+        if not inMooYork() then setStatus("left Moo York - stopped") break end
+        setStatus(name .. " - attempt " .. attempt .. "/4")
         local char, hrp, hum = getChar()
         if not (hrp and hum) then task.wait(3) continue end
 
         local pad, why = findPad(name)
         if not pad then
-            setStatus(name .. " — " .. why)
+            setStatus(name .. " - " .. why)
             task.wait(4)
             continue
         end
@@ -1557,7 +1559,7 @@ local function doChallenge(name)
         local started = waitUntil(function() return char:GetAttribute("InHut") ~= true end, 15)
         if not started then task.wait(4) continue end
 
-        setStatus(name .. " — racing! InHut=" .. tostring(char:GetAttribute("InHut")))
+        setStatus(name .. " - racing! InHut=" .. tostring(char:GetAttribute("InHut")))
         local idx = 1
         local done = false
         local died = false
@@ -1713,7 +1715,7 @@ local function doChallenge(name)
 
         local goalMissed = (name == "Tricks") and done and score ~= nil and score < TRICKS_GOAL
         if goalMissed then
-            setStatus(string.format("Tricks — course ended at %.0f/%.0f, retrying", score, TRICKS_GOAL))
+            setStatus(string.format("Tricks - course ended at %.0f/%.0f, retrying", score, TRICKS_GOAL))
             task.wait(5)
         elseif done then
             local elapsed = tick() - startTime
@@ -1729,13 +1731,13 @@ local function doChallenge(name)
                     task.wait(0.2)
                 end
             else
-                setStatus(name .. " — RunFinished not found in ReplicatedStorage")
+                setStatus(name .. " - RunFinished not found in ReplicatedStorage")
             end
 
             task.wait(10)
             break
         else
-            setStatus(name .. " — died/timeout, retrying")
+            setStatus(name .. " - died/timeout, retrying")
             task.wait(5)
         end
     end
@@ -1765,16 +1767,16 @@ task.spawn(function()
     while mooStatus:IsDescendantOf(game) do
         if not running then
             if inMooYork() then
-                setStatus("ready — press the button to auto complete")
+                setStatus("ready - press the button to auto complete")
             else
-                setStatus("not in Moo York — First Enter Moo York")
+                setStatus("not in Moo York - First Enter Moo York")
             end
         end
         task.wait(2)
     end
 end)
 
--- ═══════════ BONUS PAGE ═══════════
+-- ===== BONUS PAGE =====
 local bonusPage = addPage("Bonus")
 
 local function addWhitelist(name)
@@ -1797,10 +1799,10 @@ local rebuildChips
 local function toggleWhitelistPlayer(plr)
     if not plr or plr == lp then return end
     if removeWhitelist(plr.Name) then
-        notify("Safe Player", "Removed — " .. plr.Name, 2)
+        notify("Safe Player", "Removed - " .. plr.Name, 2)
     else
         addWhitelist(plr.Name)
-        notify("Safe Player", "Protected — " .. plr.Name, 2)
+        notify("Safe Player", "Protected - " .. plr.Name, 2)
     end
     rebuildChips()
 end
@@ -1828,7 +1830,7 @@ chipPad.PaddingLeft = UDim.new(0, 6); chipPad.PaddingRight = UDim.new(0, 6)
 local emptyChipLbl = Instance.new("TextLabel")
 emptyChipLbl.Size = UDim2.new(1, -8, 0, 20)
 emptyChipLbl.BackgroundTransparency = 1
-emptyChipLbl.Text = "No safe players — click any player in-world to protect them"
+emptyChipLbl.Text = "No safe players - click any player in-world to protect them"
 emptyChipLbl.TextColor3 = COL.textDim
 emptyChipLbl.Font = Enum.Font.Gotham
 emptyChipLbl.TextSize = 11
@@ -1853,7 +1855,7 @@ rebuildChips = function()
         nameLbl.Size = UDim2.new(1, -34, 1, 0)
         nameLbl.Position = UDim2.new(0, 10, 0, 0)
         nameLbl.BackgroundTransparency = 1
-        nameLbl.Text = "🛡  " .. name
+        nameLbl.Text = "Protected: " .. name
         nameLbl.TextColor3 = COL.accentLight
         nameLbl.Font = Enum.Font.GothamBold
         nameLbl.TextSize = 12
@@ -1866,7 +1868,7 @@ rebuildChips = function()
         removeBtn.Position = UDim2.new(1, -26, 0.5, -10)
         removeBtn.BackgroundColor3 = COL.red
         removeBtn.BackgroundTransparency = 0.1
-        removeBtn.Text = "×"
+        removeBtn.Text = "X"
         removeBtn.TextColor3 = Color3.fromRGB(255,255,255)
         removeBtn.Font = Enum.Font.GothamBold
         removeBtn.TextSize = 13
@@ -1935,7 +1937,7 @@ end)
 
 local ffToggle = addToggleRow(bonusPage, "Friendly Fire", function(enabled)
     friendlyFireEnabled = enabled
-    notify("Friendly Fire", enabled and "ON — friends targetable" or "OFF — friends safe", 3)
+    notify("Friendly Fire", enabled and "ON - friends targetable" or "OFF - friends safe", 3)
 end)
 
 local clickToggle = addToggleRow(bonusPage, "Click Player to Safe", function(enabled)
@@ -1955,7 +1957,7 @@ autoVictimToggle = addToggleRow(bonusPage, "Auto Victim (No Mercy)", function(en
     if enabled then
         if avPanelRef then avPanelRef.Visible = true end
         updateAvPanelVictim(nil)
-        notify("Auto Victim", "ON — floating panel active", 3)
+        notify("Auto Victim", "ON - floating panel active", 3)
     else
         surpriseOn   = false
         victimLocked = false
@@ -1998,7 +2000,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
     if plr then toggleWhitelistPlayer(plr) end
 end)
 
--- ═══════════ PAGE ORDER ═══════════
+-- ===== PAGE ORDER =====
 local PAGE_ORDER = { Bonus=1, Misc=2, Main=3, Combat=4, Movement=5, Surprise=6 }
 for name, data in pairs(sideBtns) do
     data.btn.LayoutOrder = PAGE_ORDER[name] or 99
@@ -2018,16 +2020,16 @@ local function setActiveSideBtn(name)
 end
 setActiveSideBtn("Main")
 
--- ═══════════ INVISIBLE FLOATING BUTTON ═══════════
+-- ===== INVISIBLE FLOATING BUTTON =====
 local invisBtn = Instance.new("TextButton")
 invisBtn.Size = UDim2.new(0, 60, 0, 60)
 invisBtn.Position = UDim2.new(0, 15, 0.4, 0)
 invisBtn.BackgroundColor3 = Color3.fromRGB(18, 8, 8)
 invisBtn.BackgroundTransparency = 0.3
-invisBtn.Text = "👻"
+invisBtn.Text = "Ghost"
 invisBtn.TextColor3 = Color3.fromRGB(255,255,255)
 invisBtn.Font = Enum.Font.GothamBold
-invisBtn.TextSize = 24
+invisBtn.TextSize = 20
 invisBtn.AutoButtonColor = false
 invisBtn.Parent = ScreenGui
 invisBtn.Active = true
@@ -2040,7 +2042,7 @@ local adjustToggle = Instance.new("TextButton")
 adjustToggle.Size = UDim2.new(0, 30, 0, 30); adjustToggle.AnchorPoint = Vector2.new(0.5, 0.5)
 adjustToggle.Position = UDim2.new(0.93, 0, 0.20, 0)
 adjustToggle.BackgroundColor3 = Color3.fromRGB(30, 20, 40); adjustToggle.BackgroundTransparency = 0.1
-adjustToggle.Text = "⚙"; adjustToggle.TextColor3 = Color3.fromRGB(255,255,255)
+adjustToggle.Text = "O"; adjustToggle.TextColor3 = Color3.fromRGB(255,255,255)
 adjustToggle.Font = Enum.Font.GothamBold; adjustToggle.TextSize = 17; adjustToggle.AutoButtonColor = false
 adjustToggle.Parent = ScreenGui; adjustToggle.ZIndex = 20; adjustToggle.Visible = false
 Instance.new("UICorner", adjustToggle).CornerRadius = UDim.new(1, 0)
@@ -2068,14 +2070,14 @@ adjustTitle.ZIndex = 20; adjustTitle.Parent = adjustPanel
 local adjustHint = Instance.new("TextLabel")
 adjustHint.BackgroundTransparency = 1; adjustHint.Position = UDim2.new(0, 9, 0, 26)
 adjustHint.Size = UDim2.new(1, -16, 0, 19); adjustHint.Font = Enum.Font.Gotham
-adjustHint.Text = "Drag 👻 to move · close to lock"
+adjustHint.Text = "Drag Ghost to move - close to lock"
 adjustHint.TextSize = 9; adjustHint.TextTruncate = Enum.TextTruncate.AtEnd
 adjustHint.TextXAlignment = Enum.TextXAlignment.Left; adjustHint.TextColor3 = COL.textDim
 adjustHint.ZIndex = 20; adjustHint.Parent = adjustPanel
 
 local closeAdjust = Instance.new("TextButton")
 closeAdjust.Size = UDim2.new(0, 22, 0, 22); closeAdjust.Position = UDim2.new(1, -26, 0, 4)
-closeAdjust.BackgroundColor3 = Color3.fromRGB(140, 25, 25); closeAdjust.Text = "×"
+closeAdjust.BackgroundColor3 = Color3.fromRGB(140, 25, 25); closeAdjust.Text = "X"
 closeAdjust.TextColor3 = Color3.new(1,1,1); closeAdjust.Font = Enum.Font.GothamBold
 closeAdjust.TextSize = 17; closeAdjust.ZIndex = 21; closeAdjust.Parent = adjustPanel
 Instance.new("UICorner", closeAdjust).CornerRadius = UDim.new(1, 0)
@@ -2121,7 +2123,7 @@ invisBtn.Activated:Connect(function()
     else startInvisible(); invStroke.Color = COL.green; notify("Invisible","ON",2) end
 end)
 
--- ═══════════ FLOATING BONUS STRIP ═══════════
+-- ===== FLOATING BONUS STRIP =====
 local bonusStrip = Instance.new("Frame")
 bonusStrip.Name = "BonusStrip"
 bonusStrip.Size = UDim2.new(0, 170, 0, 118)
@@ -2148,14 +2150,14 @@ Instance.new("UICorner", bsHeader).CornerRadius = UDim.new(0, 12)
 
 local bsHeaderLbl = Instance.new("TextLabel")
 bsHeaderLbl.Size = UDim2.new(1, -34, 1, 0); bsHeaderLbl.Position = UDim2.new(0, 10, 0, 0)
-bsHeaderLbl.BackgroundTransparency = 1; bsHeaderLbl.Text = "☠ BONUS"
+bsHeaderLbl.BackgroundTransparency = 1; bsHeaderLbl.Text = "BONUS"
 bsHeaderLbl.TextColor3 = COL.accentLight; bsHeaderLbl.Font = Enum.Font.GothamBold; bsHeaderLbl.TextSize = 12
 bsHeaderLbl.TextXAlignment = Enum.TextXAlignment.Left; bsHeaderLbl.ZIndex = 22; bsHeaderLbl.Parent = bsHeader
 
 local bsCollapse = Instance.new("TextButton")
 bsCollapse.Size = UDim2.new(0, 22, 0, 22); bsCollapse.Position = UDim2.new(1, -26, 0.5, -11)
 bsCollapse.BackgroundColor3 = Color3.fromRGB(80, 20, 20); bsCollapse.BackgroundTransparency = 0.1
-bsCollapse.Text = "−"; bsCollapse.TextColor3 = COL.accentLight; bsCollapse.Font = Enum.Font.GothamBold; bsCollapse.TextSize = 14
+bsCollapse.Text = "-"; bsCollapse.TextColor3 = COL.accentLight; bsCollapse.Font = Enum.Font.GothamBold; bsCollapse.TextSize = 14
 bsCollapse.AutoButtonColor = false; bsCollapse.ZIndex = 22; bsCollapse.Parent = bsHeader
 Instance.new("UICorner", bsCollapse).CornerRadius = UDim.new(1, 0)
 
@@ -2233,7 +2235,7 @@ local STRIP_COLLAPSED_H = 28
 
 bsCollapse.MouseButton1Click:Connect(function()
     stripCollapsed = not stripCollapsed
-    bsCollapse.Text = stripCollapsed and "+" or "−"
+    bsCollapse.Text = stripCollapsed and "+" or "-"
     local newH = stripCollapsed and STRIP_COLLAPSED_H or STRIP_FULL_H
     TweenService:Create(bonusStrip, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {Size = UDim2.new(0, 170, 0, newH)}):Play()
     bsContent.Visible = not stripCollapsed
@@ -2259,7 +2261,7 @@ UserInputService.InputEnded:Connect(function(inp)
     end
 end)
 
--- ═══════════ AUTO-VICTIM FLOATING MINI-PANEL ═══════════
+-- ===== AUTO-VICTIM FLOATING MINI-PANEL =====
 local avPanel = Instance.new("Frame")
 avPanel.Name = "AvMiniPanel"
 avPanel.Size = UDim2.new(0, 180, 0, 72)
@@ -2278,7 +2280,7 @@ avPanelRef = avPanel
 
 local avPanelTitle = Instance.new("TextLabel")
 avPanelTitle.Size = UDim2.new(1, -10, 0, 18); avPanelTitle.Position = UDim2.new(0, 8, 0, 6)
-avPanelTitle.BackgroundTransparency = 1; avPanelTitle.Text = "⚡ AUTO VICTIM"
+avPanelTitle.BackgroundTransparency = 1; avPanelTitle.Text = "AUTO VICTIM"
 avPanelTitle.TextColor3 = COL.accentLight; avPanelTitle.Font = Enum.Font.GothamBold; avPanelTitle.TextSize = 11
 avPanelTitle.TextXAlignment = Enum.TextXAlignment.Left; avPanelTitle.ZIndex = 26; avPanelTitle.Parent = avPanel
 
@@ -2306,7 +2308,7 @@ end)
 
 updateAvPanelVictim = function(name)
     if avPanel.Visible then
-        avPanelVictimLbl.Text = name and ("→ @" .. name) or "watching..."
+        avPanelVictimLbl.Text = name and ("-> @" .. name) or "watching..."
         avPanelVictimLbl.TextColor3 = name and COL.red or Color3.fromRGB(200,200,220)
     end
 end
@@ -2331,7 +2333,7 @@ UserInputService.InputEnded:Connect(function(inp)
     end
 end)
 
--- ═══════════ MAIN DRAGGABLE ═══════════
+-- ===== MAIN DRAGGABLE =====
 local DRAG = { active=false, start=nil, pos=nil }
 header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -2346,7 +2348,7 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 
--- ═══════════ KILL AURA LOOP ═══════════
+-- ===== KILL AURA LOOP =====
 local AURA = { lastHit=0, minDelay=0.5, maxDelay=1.5, lastTarget=nil }
 local function getAuraDelay() return AURA.minDelay + math.random() * (AURA.maxDelay - AURA.minDelay) end
 local nextAuraFire = tick() + getAuraDelay()
