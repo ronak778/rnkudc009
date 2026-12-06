@@ -80,7 +80,7 @@ findRemotes()
 
 -- ═══════════ KEY SYSTEM — COMPACT LED PANEL + PERMANENT SAVE ═══════════
 local keyVerified = false
-local VALID_KEY = "ITSJOKE"
+local VALID_KEY = "MOONEY-X8Q2-V7KP-4ZRM-91LT"
 local DISCORD_URL = "https://discord.gg/AUqu8YvHRw"
 local SAVE_FOLDER = "UndocallsHub"
 local SAVE_FILE   = SAVE_FOLDER .. "/keys.dat"
