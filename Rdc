@@ -1,4 +1,4 @@
--- UNDOCALL'S HUB V8 -- SPIDERWEB
+-- HUB START
 local StarterGui = game:GetService("StarterGui")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -13,7 +13,6 @@ while not lp do task.wait() lp = Players.LocalPlayer end
 
 local ARENA_TELEPORT = Vector3.new(-760, 14, 2040)
 
--- ===== STATE =====
 local whitelist = {}
 local friendlyFireEnabled = false
 local friendProtectionEnabled = true
@@ -65,7 +64,6 @@ end
 local FlingRE, RespawnRE, SpawnerRE, BadgeRE, FXRE, HitFXRE
 local remotesFound = false
 
--- === LAZY REMOTE SCAN ===
 local function findRemotes(force)
     if remotesFound and not force then return end
     for _, obj in pairs(game:GetDescendants()) do
@@ -96,9 +94,6 @@ local surpriseOn = false
 local ghostTarget = nil
 local autoVictim = false
 local victimLocked = false
-local lastHealth = 100
-local spawnerState = { lastFire = 0, nextWait = 1.5 }
-local proximityHistory = {}
 
 local noMercyTargetOn = false
 local noMercyTargetPlayer = nil
@@ -106,7 +101,6 @@ local noMercyTargetName = ""
 local noMercyTargetToggle
 
 local ATK = { last=nil, time=0 }
-
 local updateAvPanelVictim = function(_name) end
 local autoVictimToggle
 
@@ -195,7 +189,6 @@ local function applyPotatoGraphics()
     notify("AntiLag", "Potato mode ON - " .. killed .. " effects off", 3)
 end
 
--- Invisible Logic
 local INV = { enabled=false, parts={}, conn=nil }
 
 local function setupInvisibleParts()
@@ -247,7 +240,6 @@ local function stopInvisible()
     end
 end
 
--- Fly Logic
 local FLY = { active=false, speed=1, upHeld=false, downHeld=false }
 
 local function stopFlyV3()
@@ -315,7 +307,6 @@ local function startFlyV3()
     end)
 end
 
--- A-Fling Logic
 local NOFALL = { enabled=false, conn=nil }
 
 local function executeACR(char, hum, hrp)
@@ -360,7 +351,6 @@ local function toggleAntiFling(enabled)
     end
 end
 
--- Hitbox Logic
 local function applyHitbox(character)
     if not character then return end
     local player = Players:GetPlayerFromCharacter(character)
@@ -465,7 +455,6 @@ local function smartFind(input)
     return nil
 end
 
--- ===== UI SETUP =====
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "UndocallsHubV8"
 ScreenGui.ResetOnSpawn = false
@@ -500,7 +489,6 @@ local COL = {
     sidebarItem = Color3.fromRGB(60, 18, 18),
     red         = Color3.fromRGB(255, 60, 60),
     green       = Color3.fromRGB(80, 255, 130),
-    glow        = Color3.fromRGB(255, 40, 40),
     webRed      = Color3.fromRGB(255, 20, 20),
     deepRed     = Color3.fromRGB(30, 0, 0),
 }
@@ -900,7 +888,6 @@ local function addButtonRow(page, name, callback)
     return btn
 end
 
--- ===== SPIDERWEB DRAWER =====
 local function drawSpiderweb(parent, pixelSize, opacity)
     local web = Instance.new("Frame")
     web.Name = "Spiderweb"
@@ -944,7 +931,6 @@ local function drawSpiderweb(parent, pixelSize, opacity)
     return web
 end
 
--- ===== MAIN PAGE =====
 local mainPage = addPage("Main")
 addValueRow(mainPage, "Hitbox", 10, 1, 50, 5, function(val) hitboxSize = val; if hitboxEnabled then applyHitboxesToAllPlayers() end end)
 addToggleRow(mainPage, "Enable Hitbox", function(enabled) toggleHitboxes(enabled) end)
@@ -955,7 +941,6 @@ addToggleRow(mainPage, "Invisible", function(enabled)
     notify("Invisible", enabled and "ON" or "OFF", 2)
 end)
 
--- ===== COMBAT PAGE =====
 local combatPage = addPage("Combat")
 
 addButtonRow(combatPage, "Force Teleport to Arena", function()
@@ -1039,7 +1024,6 @@ targetLockToggle = addToggleRow(combatPage, "Enable Target Lock", function(enabl
     end
 end)
 
--- ===== MOVEMENT PAGE =====
 local movePage = addPage("Movement")
 addToggleRow(movePage, "Fly V3", function(enabled) if enabled then startFlyV3() else stopFlyV3() end end)
 addValueRow(movePage, "Speed", 1, 1, 10, 1, function(val) FLY.speed = val; if FLY.active then stopFlyV3(); task.wait(0.1); startFlyV3() end end)
@@ -1082,7 +1066,6 @@ addToggleRow(movePage, "Super Power", function(enabled)
 end)
 addToggleRow(movePage, "Infinite Jump", function(enabled) getgenv().infiniteJumpEnabled = enabled end)
 
--- ===== MISC PAGE =====
 local miscPage = addPage("Misc")
 addButtonRow(miscPage, "AntiLag (Potato Mode)", function() applyPotatoGraphics() end)
 addButtonRow(miscPage, "AntiKick", function()
@@ -1090,10 +1073,8 @@ addButtonRow(miscPage, "AntiKick", function()
     loadstring(game:HttpGet("https://raw.githubusercontent.com/OBFhm5650lol/AntickLol/refs/heads/main/Anticklol"))()
 end)
 
--- ===== SURPRISE PAGE =====
 local surprisePage = addPage("Surprise")
 
--- FREE JESTER CLAIM
 local claimBtn = Instance.new("TextButton")
 claimBtn.Size = UDim2.new(1, 0, 0, 40); claimBtn.BackgroundColor3 = COL.accentDark; claimBtn.BackgroundTransparency = 0.05
 claimBtn.TextColor3 = COL.text; claimBtn.Font = Enum.Font.GothamBold; claimBtn.TextSize = 14
@@ -1152,7 +1133,6 @@ claimBtn.MouseButton1Click:Connect(function()
     end)
 end)
 
--- DR. GREEN (LAZY MUTATION HOOK)
 local mt, oldNamecall, mutationHookInstalled = nil, nil, false
 
 local function installMutationHook()
@@ -1205,7 +1185,6 @@ mutationToggle = addToggleRow(surprisePage, "Dr. Green", function(enabled)
     end
 end)
 
--- ===== MOO YORK -- SPIDERWEB EXTREME RED =====
 local RAY_UP       = 30
 local RAY_LEN      = 120
 local HOVER        = 4
@@ -1776,7 +1755,6 @@ task.spawn(function()
     end
 end)
 
--- ===== BONUS PAGE =====
 local bonusPage = addPage("Bonus")
 
 local function addWhitelist(name)
@@ -1963,7 +1941,6 @@ autoVictimToggle = addToggleRow(bonusPage, "Auto Victim (No Mercy)", function(en
         victimLocked = false
         ghostTarget  = nil
         ATK.last     = nil
-        proximityHistory = {}
         if avPanelRef then avPanelRef.Visible = false end
         notify("Auto Victim", "OFF", 2)
     end
@@ -2000,7 +1977,6 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
     if plr then toggleWhitelistPlayer(plr) end
 end)
 
--- ===== PAGE ORDER =====
 local PAGE_ORDER = { Bonus=1, Misc=2, Main=3, Combat=4, Movement=5, Surprise=6 }
 for name, data in pairs(sideBtns) do
     data.btn.LayoutOrder = PAGE_ORDER[name] or 99
@@ -2020,7 +1996,6 @@ local function setActiveSideBtn(name)
 end
 setActiveSideBtn("Main")
 
--- ===== INVISIBLE FLOATING BUTTON =====
 local invisBtn = Instance.new("TextButton")
 invisBtn.Size = UDim2.new(0, 60, 0, 60)
 invisBtn.Position = UDim2.new(0, 15, 0.4, 0)
@@ -2123,7 +2098,6 @@ invisBtn.Activated:Connect(function()
     else startInvisible(); invStroke.Color = COL.green; notify("Invisible","ON",2) end
 end)
 
--- ===== FLOATING BONUS STRIP =====
 local bonusStrip = Instance.new("Frame")
 bonusStrip.Name = "BonusStrip"
 bonusStrip.Size = UDim2.new(0, 170, 0, 118)
@@ -2261,7 +2235,6 @@ UserInputService.InputEnded:Connect(function(inp)
     end
 end)
 
--- ===== AUTO-VICTIM FLOATING MINI-PANEL =====
 local avPanel = Instance.new("Frame")
 avPanel.Name = "AvMiniPanel"
 avPanel.Size = UDim2.new(0, 180, 0, 72)
@@ -2299,7 +2272,7 @@ avOffBtn.TextSize = 10; avOffBtn.AutoButtonColor = false; avOffBtn.ZIndex = 27; 
 Instance.new("UICorner", avOffBtn).CornerRadius = UDim.new(0, 6)
 
 avOffBtn.MouseButton1Click:Connect(function()
-    autoVictim = false; surpriseOn = false; victimLocked = false; ghostTarget = nil; ATK.last = nil; proximityHistory = {}
+    autoVictim = false; surpriseOn = false; victimLocked = false; ghostTarget = nil; ATK.last = nil
     avPanel.Visible = false
     if autoVictimToggle then autoVictimToggle.set(false) end
     avStrip.setOn(false, false)
@@ -2333,7 +2306,6 @@ UserInputService.InputEnded:Connect(function(inp)
     end
 end)
 
--- ===== MAIN DRAGGABLE =====
 local DRAG = { active=false, start=nil, pos=nil }
 header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -2348,7 +2320,6 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 
--- ===== KILL AURA LOOP =====
 local AURA = { lastHit=0, minDelay=0.5, maxDelay=1.5, lastTarget=nil }
 local function getAuraDelay() return AURA.minDelay + math.random() * (AURA.maxDelay - AURA.minDelay) end
 local nextAuraFire = tick() + getAuraDelay()
