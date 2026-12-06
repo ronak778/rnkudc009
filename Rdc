@@ -1,3 +1,4 @@
+-- HUB START
 local StarterGui = game:GetService("StarterGui")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -12,6 +13,7 @@ while not lp do task.wait() lp = Players.LocalPlayer end
 
 local ARENA_TELEPORT = Vector3.new(-760, 14, 2040)
 
+-- STATE
 local whitelist = {}
 local friendlyFireEnabled = false
 local friendProtectionEnabled = true
@@ -63,6 +65,7 @@ end
 local FlingRE, RespawnRE, SpawnerRE, BadgeRE, FXRE, HitFXRE
 local remotesFound = false
 
+-- LAZY REMOTE SCAN (Fixes portal crash)
 local function findRemotes(force)
     if remotesFound and not force then return end
     for _, obj in pairs(game:GetDescendants()) do
@@ -130,8 +133,7 @@ end
 Players.PlayerRemoving:Connect(function(plr)
     if plr.Name == targetName then
         playSound("rbxassetid://5410086084")
-        local icon = "https://www.roblox.com/headshot-thumbnail/image?userId=" .. plr.UserId .. "&width=150&height=150&format=png"
-        notify("TARGET LEFT", plr.Name .. " has left the game!", 5, icon)
+        notify("TARGET LEFT", plr.Name .. " has left the game!", 5)
         target = nil
     end
     if plr == ghostTarget then
@@ -188,6 +190,7 @@ local function applyPotatoGraphics()
     notify("AntiLag", "Potato mode ON - " .. killed .. " effects off", 3)
 end
 
+-- INVISIBLE
 local INV = { enabled=false, parts={}, conn=nil }
 
 local function setupInvisibleParts()
@@ -239,6 +242,7 @@ local function stopInvisible()
     end
 end
 
+-- FLY
 local FLY = { active=false, speed=1, upHeld=false, downHeld=false }
 
 local function stopFlyV3()
@@ -306,6 +310,7 @@ local function startFlyV3()
     end)
 end
 
+-- ANTI FLING
 local NOFALL = { enabled=false, conn=nil }
 
 local function executeACR(char, hum, hrp)
@@ -350,6 +355,7 @@ local function toggleAntiFling(enabled)
     end
 end
 
+-- HITBOX
 local function applyHitbox(character)
     if not character then return end
     local player = Players:GetPlayerFromCharacter(character)
@@ -454,25 +460,13 @@ local function smartFind(input)
     return nil
 end
 
+-- UI SETUP
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "UndocallsHubV8"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.IgnoreGuiInset = true
-
-local function safeParent(gui)
-    local ok, protectedGui = pcall(function() return gethui() end)
-    if ok and protectedGui then
-        gui.Parent = protectedGui
-    else
-        local okCore, core = pcall(function() return game:GetService("CoreGui") end)
-        if okCore and core then
-            gui.Parent = core
-        else
-            gui.Parent = lp:WaitForChild("PlayerGui")
-        end
-    end
-end
-safeParent(ScreenGui)
+pcall(function() ScreenGui.Parent = gethui() end)
+if not ScreenGui.Parent then ScreenGui.Parent = lp:WaitForChild("PlayerGui") end
 
 local COL = {
     bg          = Color3.fromRGB(15, 5, 5),
@@ -555,7 +549,7 @@ local hVersion = Instance.new("TextLabel")
 hVersion.Size = UDim2.new(0, 200, 0, 14)
 hVersion.Position = UDim2.new(0, 50, 0, 28)
 hVersion.BackgroundTransparency = 1
-hVersion.Text = "v8  NO MERCY  -  MOO YORK"
+hVersion.Text = "v8 NO MERCY - MOO YORK"
 hVersion.TextColor3 = COL.accentLight
 hVersion.Font = Enum.Font.GothamBold
 hVersion.TextSize = 11
@@ -887,6 +881,7 @@ local function addButtonRow(page, name, callback)
     return btn
 end
 
+-- SPIDERWEB DRAWER
 local function drawSpiderweb(parent, pixelSize, opacity)
     local web = Instance.new("Frame")
     web.Name = "Spiderweb"
@@ -930,6 +925,7 @@ local function drawSpiderweb(parent, pixelSize, opacity)
     return web
 end
 
+-- MAIN PAGE
 local mainPage = addPage("Main")
 addValueRow(mainPage, "Hitbox", 10, 1, 50, 5, function(val) hitboxSize = val; if hitboxEnabled then applyHitboxesToAllPlayers() end end)
 addToggleRow(mainPage, "Enable Hitbox", function(enabled) toggleHitboxes(enabled) end)
@@ -940,6 +936,7 @@ addToggleRow(mainPage, "Invisible", function(enabled)
     notify("Invisible", enabled and "ON" or "OFF", 2)
 end)
 
+-- COMBAT PAGE
 local combatPage = addPage("Combat")
 
 addButtonRow(combatPage, "Force Teleport to Arena", function()
@@ -1023,6 +1020,7 @@ targetLockToggle = addToggleRow(combatPage, "Enable Target Lock", function(enabl
     end
 end)
 
+-- MOVEMENT PAGE
 local movePage = addPage("Movement")
 addToggleRow(movePage, "Fly V3", function(enabled) if enabled then startFlyV3() else stopFlyV3() end end)
 addValueRow(movePage, "Speed", 1, 1, 10, 1, function(val) FLY.speed = val; if FLY.active then stopFlyV3(); task.wait(0.1); startFlyV3() end end)
@@ -1058,12 +1056,16 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-addToggleRow(movePage, "Super Power", function(enabled) getgenv().superPowerEnabled = enabled end)
+addToggleRow(movePage, "Super Power", function(enabled)
+    getgenv().superPowerEnabled = enabled
+    if not enabled then local char = lp.Character; local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed = 16; hum.JumpPower = 50 end end
+end)
 addToggleRow(movePage, "Infinite Jump", function(enabled) getgenv().infiniteJumpEnabled = enabled end)
 
+-- MISC PAGE
 local miscPage = addPage("Misc")
 addButtonRow(miscPage, "AntiLag (Potato Mode)", function() applyPotatoGraphics() end)
-
 addButtonRow(miscPage, "AntiKick", function()
     notify("AntiKick", "Shield active - blocking false kicks", 5)
     pcall(function()
@@ -1081,6 +1083,7 @@ addButtonRow(miscPage, "AntiKick", function()
     end)
 end)
 
+-- SURPRISE PAGE
 local surprisePage = addPage("Surprise")
 
 local claimBtn = Instance.new("TextButton")
@@ -1193,6 +1196,7 @@ mutationToggle = addToggleRow(surprisePage, "Dr. Green", function(enabled)
     end
 end)
 
+-- MOO YORK
 local RAY_UP       = 30
 local RAY_LEN      = 120
 local HOVER        = 4
@@ -1763,6 +1767,7 @@ task.spawn(function()
     end
 end)
 
+-- BONUS PAGE
 local bonusPage = addPage("Bonus")
 
 local function addWhitelist(name)
@@ -1985,6 +1990,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
     if plr then toggleWhitelistPlayer(plr) end
 end)
 
+-- PAGE ORDER
 local PAGE_ORDER = { Bonus=1, Misc=2, Main=3, Combat=4, Movement=5, Surprise=6 }
 for name, data in pairs(sideBtns) do
     data.btn.LayoutOrder = PAGE_ORDER[name] or 99
@@ -2004,6 +2010,7 @@ local function setActiveSideBtn(name)
 end
 setActiveSideBtn("Main")
 
+-- INVISIBLE FLOATING BUTTON
 local invisBtn = Instance.new("TextButton")
 invisBtn.Size = UDim2.new(0, 60, 0, 60)
 invisBtn.Position = UDim2.new(0, 15, 0.4, 0)
@@ -2106,6 +2113,7 @@ invisBtn.Activated:Connect(function()
     else startInvisible(); invStroke.Color = COL.green; notify("Invisible","ON",2) end
 end)
 
+-- FLOATING BONUS STRIP
 local bonusStrip = Instance.new("Frame")
 bonusStrip.Name = "BonusStrip"
 bonusStrip.Size = UDim2.new(0, 170, 0, 118)
@@ -2243,6 +2251,7 @@ UserInputService.InputEnded:Connect(function(inp)
     end
 end)
 
+-- AUTO-VICTIM FLOATING MINI-PANEL
 local avPanel = Instance.new("Frame")
 avPanel.Name = "AvMiniPanel"
 avPanel.Size = UDim2.new(0, 180, 0, 72)
@@ -2314,6 +2323,7 @@ UserInputService.InputEnded:Connect(function(inp)
     end
 end)
 
+-- MAIN DRAGGABLE
 local DRAG = { active=false, start=nil, pos=nil }
 header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -2328,6 +2338,7 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 
+-- KILL AURA LOOP + SUPER POWER + INF JUMP
 local AURA = { lastHit=0, minDelay=0.5, maxDelay=1.5, lastTarget=nil }
 local function getAuraDelay() return AURA.minDelay + math.random() * (AURA.maxDelay - AURA.minDelay) end
 local nextAuraFire = tick() + getAuraDelay()
