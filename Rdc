@@ -78,8 +78,6 @@ local function findRemotes()
 end
 findRemotes()
 
-local keyVerified = true
-
 -- ═══════════ KEY SYSTEM — COMPACT LED PANEL + PERMANENT SAVE ═══════════
 local keyVerified = false
 local VALID_KEY = "test"
@@ -426,8 +424,8 @@ do
     end
 end
 end
-
 -- ═══════════ END KEY SYSTEM ═══════════
+
 local hitboxSize = 10
 local hitboxTransparency = 0.9
 local hitboxEnabled = false
