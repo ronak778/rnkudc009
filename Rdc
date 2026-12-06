@@ -83,7 +83,7 @@ local keyVerified = false
 local VALID_KEY = "test"
 local DISCORD_URL = "https://discord.gg/AUqu8YvHRw"
 local SAVE_FOLDER = "UndocallsHub"
-local SAVE_FILE   = SAVE_FOLDER .. "/key.dat"
+local SAVE_FILE   = SAVE_FOLDER .. "/keys.dat"
 
 -- Permanent check — if a valid key was saved before, skip the panel entirely
 pcall(function()
