@@ -1,4 +1,4 @@
--- ═══════════ UNDOCALL'S HUB V8 — NO MERCY + MOO YORK ═══════════
+-- ═══════════ UNDOCALL'S HUB V9 — MOO YORK SPIDERWEB ═══════════
 local StarterGui = game:GetService("StarterGui")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -63,8 +63,11 @@ local function notify(title, text, duration, icon)
 end
 
 local FlingRE, RespawnRE, SpawnerRE, BadgeRE, FXRE, HitFXRE
+local remotesFound = false
 
-local function findRemotes()
+-- ═══ LAZY REMOTE SCAN — never runs at startup (crash fix) ═══
+local function findRemotes(force)
+    if remotesFound and not force then return end
     for _, obj in pairs(game:GetDescendants()) do
         if obj:IsA("RemoteEvent") or obj:IsA("BaseRemoteEvent") then
             if obj.Name == "FlingRemoteEvent" then FlingRE = obj
@@ -76,8 +79,8 @@ local function findRemotes()
             end
         end
     end
+    remotesFound = true
 end
-findRemotes()
 
 local hitboxSize = 10
 local hitboxTransparency = 0.9
@@ -97,7 +100,6 @@ local lastHealth = 100
 local spawnerState = { lastFire = 0, nextWait = 1.5 }
 local proximityHistory = {}
 
--- No Mercy State
 local noMercyTargetOn = false
 local noMercyTargetPlayer = nil
 local noMercyTargetName = ""
@@ -489,33 +491,33 @@ local function smartFind(input)
     return nil
 end
 
--- ═══════════ UI SETUP — RED THEME ═══════════
+-- ═══════════ UI SETUP — HIGH CONTRAST RED ═══════════
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "UndocallsHubV8"
+ScreenGui.Name = "UndocallsHubV9"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.IgnoreGuiInset = true
 pcall(function() ScreenGui.Parent = gethui() end)
 if not ScreenGui.Parent then ScreenGui.Parent = lp:WaitForChild("PlayerGui") end
 
--- RED COLOR PALETTE
 local COL = {
-    bg          = Color3.fromRGB(20, 10, 10),
-    card        = Color3.fromRGB(45, 20, 20),
-    accent      = Color3.fromRGB(200, 30, 30),
-    accentLight = Color3.fromRGB(255, 90, 90),
-    accentDark  = Color3.fromRGB(140, 15, 15),
-    text        = Color3.fromRGB(255, 240, 240),
-    textDim     = Color3.fromRGB(200, 170, 170),
-    border      = Color3.fromRGB(120, 50, 50),
-    btnBg       = Color3.fromRGB(60, 20, 20),
-    sidebar     = Color3.fromRGB(28, 12, 12),
-    sidebarItem = Color3.fromRGB(55, 22, 22),
-    red         = Color3.fromRGB(255, 75, 75),
-    green       = Color3.fromRGB(75, 255, 120),
-    glow        = Color3.fromRGB(220, 50, 50),
+    bg          = Color3.fromRGB(15, 5, 5),
+    card        = Color3.fromRGB(40, 12, 12),
+    accent      = Color3.fromRGB(220, 20, 20),
+    accentLight = Color3.fromRGB(255, 100, 100),
+    accentDark  = Color3.fromRGB(150, 10, 10),
+    text        = Color3.fromRGB(255, 255, 255),
+    textDim     = Color3.fromRGB(220, 180, 180),
+    border      = Color3.fromRGB(150, 40, 40),
+    btnBg       = Color3.fromRGB(55, 15, 15),
+    sidebar     = Color3.fromRGB(25, 8, 8),
+    sidebarItem = Color3.fromRGB(60, 18, 18),
+    red         = Color3.fromRGB(255, 60, 60),
+    green       = Color3.fromRGB(80, 255, 130),
+    glow        = Color3.fromRGB(255, 40, 40),
+    webRed      = Color3.fromRGB(255, 20, 20),
+    deepRed     = Color3.fromRGB(30, 0, 0),
 }
 
--- ── CANVAS GROUP ──
 local canvas = Instance.new("CanvasGroup")
 canvas.Name = "HubCanvas"
 canvas.Size = UDim2.new(0, 490, 0, 395)
@@ -525,21 +527,19 @@ canvas.GroupTransparency = 0
 canvas.BorderSizePixel = 0
 canvas.Parent = ScreenGui
 
--- ── MAIN PANEL ──
 local mainPanel = Instance.new("Frame")
 mainPanel.Size = UDim2.new(1, 0, 1, 0)
 mainPanel.Position = UDim2.new(0, 0, 0, 0)
 mainPanel.BackgroundColor3 = COL.bg
-mainPanel.BackgroundTransparency = 0.1
+mainPanel.BackgroundTransparency = 0.05
 mainPanel.BorderSizePixel = 0
 mainPanel.ClipsDescendants = true
 mainPanel.Active = true
 mainPanel.Parent = canvas
 Instance.new("UICorner", mainPanel).CornerRadius = UDim.new(0, 14)
 local mpS = Instance.new("UIStroke", mainPanel)
-mpS.Color = COL.accent; mpS.Thickness = 2; mpS.Transparency = 0.1
+mpS.Color = COL.accent; mpS.Thickness = 2; mpS.Transparency = 0
 
--- ── HEADER ──
 local header = Instance.new("Frame")
 header.Size = UDim2.new(1, 0, 0, 52)
 header.BackgroundColor3 = COL.sidebar
@@ -570,19 +570,21 @@ hTitle.Position = UDim2.new(0, 50, 0, 8)
 hTitle.BackgroundTransparency = 0.99
 hTitle.Text = "UNDOCALL'S HUB"
 hTitle.TextColor3 = COL.text
-hTitle.Font = Enum.Font.GothamBold
+hTitle.TextStrokeColor3 = Color3.fromRGB(80, 0, 0)
+hTitle.TextStrokeTransparency = 0.4
+hTitle.Font = Enum.Font.GothamBlack
 hTitle.TextSize = 15
 hTitle.TextXAlignment = Enum.TextXAlignment.Left
 hTitle.Parent = header
 
 local hVersion = Instance.new("TextLabel")
-hVersion.Size = UDim2.new(0, 120, 0, 14)
+hVersion.Size = UDim2.new(0, 200, 0, 14)
 hVersion.Position = UDim2.new(0, 50, 0, 28)
 hVersion.BackgroundTransparency = 1
-hVersion.Text = "v8  NO MERCY + MOO YORK"
+hVersion.Text = "v8  NO MERCY  ·  MOO YORK"
 hVersion.TextColor3 = COL.accentLight
 hVersion.Font = Enum.Font.GothamBold
-hVersion.TextSize = 10
+hVersion.TextSize = 11
 hVersion.TextXAlignment = Enum.TextXAlignment.Left
 hVersion.Parent = header
 
@@ -612,7 +614,6 @@ closeBtn.AutoButtonColor = false
 closeBtn.Parent = header
 Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
 
--- ── REOPEN LOGO BUTTON ──
 local reopenBtn = Instance.new("TextButton")
 reopenBtn.Size = UDim2.new(0, 44, 0, 44)
 reopenBtn.Position = UDim2.new(0.5, -22, 0.5, -22)
@@ -677,7 +678,6 @@ minimizeBtn.MouseButton1Click:Connect(function()
     if panelMinimized then closePanel() end
 end)
 
--- ── SIDEBAR ──
 local sidebar = Instance.new("Frame")
 sidebar.Size = UDim2.new(0, 112, 1, -52)
 sidebar.Position = UDim2.new(0, 0, 0, 52)
@@ -779,6 +779,8 @@ local function addToggleRow(page, name, callback, initialState)
     label.BackgroundTransparency = 1
     label.Text = name
     label.TextColor3 = COL.text
+    label.TextStrokeColor3 = Color3.fromRGB(60, 0, 0)
+    label.TextStrokeTransparency = 0.5
     label.Font = Enum.Font.GothamBold
     label.TextSize = 13
     label.TextXAlignment = Enum.TextXAlignment.Left
@@ -859,6 +861,7 @@ local function addValueRow(page, name, initialVal, minVal, maxVal, step, onChang
     local label = Instance.new("TextLabel")
     label.Size = UDim2.new(0, 80, 1, 0); label.Position = UDim2.new(0, 10, 0, 0)
     label.BackgroundTransparency = 1; label.Text = name; label.TextColor3 = COL.text
+    label.TextStrokeColor3 = Color3.fromRGB(60, 0, 0); label.TextStrokeTransparency = 0.5
     label.Font = Enum.Font.GothamBold; label.TextSize = 13; label.TextXAlignment = Enum.TextXAlignment.Left; label.Parent = row
 
     local valueText = Instance.new("TextLabel")
@@ -897,7 +900,9 @@ local function addButtonRow(page, name, callback)
     btn.BackgroundColor3 = COL.btnBg
     btn.BackgroundTransparency = 0.05
     btn.BorderSizePixel = 0
-    btn.Text = name; btn.TextColor3 = COL.text; btn.Font = Enum.Font.GothamBold; btn.TextSize = 13; btn.AutoButtonColor = false; btn.Parent = page
+    btn.Text = name; btn.TextColor3 = COL.text
+    btn.TextStrokeColor3 = Color3.fromRGB(60, 0, 0); btn.TextStrokeTransparency = 0.5
+    btn.Font = Enum.Font.GothamBold; btn.TextSize = 13; btn.AutoButtonColor = false; btn.Parent = page
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
     local bs = Instance.new("UIStroke", btn); bs.Color = COL.border; bs.Thickness = 1; bs.Transparency = 0.5
 
@@ -905,6 +910,53 @@ local function addButtonRow(page, name, callback)
     btn.MouseButton1Up:Connect(function()   TweenService:Create(btn, TweenInfo.new(0.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = COL.btnBg}):Play() end)
     btn.MouseLeave:Connect(function()       TweenService:Create(btn, TweenInfo.new(0.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = COL.btnBg}):Play() end)
     btn.MouseButton1Click:Connect(function() playSound("rbxassetid://12221976"); if callback then callback() end end)
+    return btn
+end
+
+-- ═══════════ SPIDERWEB DRAWER ═══════════
+local function drawSpiderweb(parent, pixelSize, opacity)
+    local web = Instance.new("Frame")
+    web.Name = "Spiderweb"
+    web.Size = UDim2.new(0, pixelSize, 0, pixelSize)
+    web.Position = UDim2.new(0.5, -pixelSize/2, 0.5, -pixelSize/2)
+    web.BackgroundTransparency = 1
+    web.BorderSizePixel = 0
+    web.ZIndex = 0
+    web.Parent = parent
+
+    local c = COL.webRed
+
+    -- radial spokes
+    for i = 0, 7 do
+        local spoke = Instance.new("Frame")
+        spoke.Size = UDim2.new(0, pixelSize/2, 0, 1)
+        spoke.Position = UDim2.new(0.5, 0, 0.5, 0)
+        spoke.AnchorPoint = Vector2.new(0, 0.5)
+        spoke.BackgroundColor3 = c
+        spoke.BackgroundTransparency = opacity
+        spoke.BorderSizePixel = 0
+        spoke.Rotation = i * 22.5
+        spoke.ZIndex = 0
+        spoke.Parent = web
+    end
+
+    -- concentric rings
+    for _, s in ipairs({ 0.40, 0.65, 0.90 }) do
+        local ring = Instance.new("Frame")
+        ring.Size = UDim2.new(s, 0, s, 0)
+        ring.Position = UDim2.new((1-s)/2, 0, (1-s)/2, 0)
+        ring.BackgroundTransparency = 1
+        ring.BorderSizePixel = 0
+        ring.ZIndex = 0
+        ring.Parent = web
+        Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
+        local st = Instance.new("UIStroke", ring)
+        st.Color = c
+        st.Thickness = 1
+        st.Transparency = opacity
+    end
+
+    return web
 end
 
 -- ═══════════ MAIN PAGE ═══════════
@@ -931,7 +983,7 @@ local killAuraToggle
 killAuraToggle = addToggleRow(combatPage, "Kill Aura", function(enabled)
     killAuraOn = enabled
     if enabled then
-        if not FlingRE or not SpawnerRE then findRemotes() end
+        findRemotes()
         if SpawnerRE then pcall(function() SpawnerRE:FireServer() end) end
     end
 end)
@@ -1056,10 +1108,11 @@ end)
 -- ═══════════ SURPRISE PAGE ═══════════
 local surprisePage = addPage("Surprise")
 
--- ─── FREE JESTER CLAIM ───
+-- ── FREE JESTER CLAIM ──
 local claimBtn = Instance.new("TextButton")
 claimBtn.Size = UDim2.new(1, 0, 0, 40); claimBtn.BackgroundColor3 = COL.accentDark; claimBtn.BackgroundTransparency = 0.05
 claimBtn.TextColor3 = COL.text; claimBtn.Font = Enum.Font.GothamBold; claimBtn.TextSize = 14
+claimBtn.TextStrokeColor3 = Color3.fromRGB(60, 0, 0); claimBtn.TextStrokeTransparency = 0.5
 claimBtn.Text = "☠  FREE JESTER CLAIM"; claimBtn.AutoButtonColor = false; claimBtn.Parent = surprisePage
 Instance.new("UICorner", claimBtn).CornerRadius = UDim.new(0, 8)
 local cbS2 = Instance.new("UIStroke", claimBtn); cbS2.Color = COL.accent; cbS2.Thickness = 1
@@ -1114,21 +1167,36 @@ claimBtn.MouseButton1Click:Connect(function()
     end)
 end)
 
--- Mutation hook
-pcall(function()
-    local mt = getrawmetatable(game)
-    local oldNamecall = mt.__namecall
-    setreadonly(mt, false)
-    mt.__namecall = newcclosure(function(self, ...)
-        local method = getnamecallmethod()
-        local args = {...}
-        if autoMutationEnabled and not checkcaller() and method == "FireServer" and self.Name == "RoundCleared" then
-            if args[2] == false then return oldNamecall(self, args[1], true) end
-        end
-        return oldNamecall(self, ...)
+-- ═══════════ DR. GREEN (LAZY MUTATION HOOK — crash fix) ═══════════
+local mt, oldNamecall, mutationHookInstalled = nil, nil, false
+
+local function installMutationHook()
+    if mutationHookInstalled then return end
+    pcall(function()
+        mt = getrawmetatable(game)
+        oldNamecall = mt.__namecall
+        setreadonly(mt, false)
+        mt.__namecall = newcclosure(function(self, ...)
+            if autoMutationEnabled and getnamecallmethod() == "FireServer" and self.Name == "RoundCleared" then
+                local args = {...}
+                if args[2] == false then return oldNamecall(self, args[1], true) end
+            end
+            return oldNamecall(self, ...)
+        end)
+        setreadonly(mt, true)
+        mutationHookInstalled = true
     end)
-    setreadonly(mt, true)
-end)
+end
+
+local function uninstallMutationHook()
+    if not mutationHookInstalled or not mt then return end
+    pcall(function()
+        setreadonly(mt, false)
+        mt.__namecall = oldNamecall
+        setreadonly(mt, true)
+        mutationHookInstalled = false
+    end)
+end
 
 local mutationStatus = Instance.new("TextLabel")
 mutationStatus.Size = UDim2.new(1, 0, 0, 20); mutationStatus.BackgroundTransparency = 1
@@ -1140,512 +1208,603 @@ mutationToggle = addToggleRow(surprisePage, "Dr. Green", function(enabled)
     if enabled then
         local Remotes = ReplicatedStorage:FindFirstChild("MutationLab")
         if not Remotes then notify("Error", "Not in Mutation Lab!", 4); mutationToggle.set(false); return end
+        installMutationHook()
         autoMutationEnabled = true; mutationStatus.Visible = true
         mutationStatus.Text = "Play mini game instead"; mutationStatus.TextColor3 = COL.green
         notify("Dr. Green", "Play mini game instead", 4)
     else
-        autoMutationEnabled = false; mutationStatus.Visible = false
+        autoMutationEnabled = false
+        uninstallMutationHook()
+        mutationStatus.Visible = false
         notify("Dr. Green", "Disabled", 2)
     end
 end)
 
--- ═══════════ MOO YORK AUTO COMPLETE (inside Surprise page) ═══════════
-;(function()
-    local TRICKS_GOAL, goalSource = 100000, "default 100000"
+-- ═══════════ MOO YORK — SPIDERWEB EXTREME RED ═══════════
 
-    -- Tunables
-    local RAY_UP       = 30
-    local RAY_LEN      = 120
-    local HOVER        = 4
-    local LINE_SLACK   = 3
-    local RUN_SPEED    = 160
-    local RUN_DEADLINE = 400
-    local TRICKS_SPEED        = 120
-    local RUN_DEADLINE_TRICKS = 900
-    local JUMP_VY             = 90
-    local JUMP_EVERY          = 1.5
-    local AIR_CLEARANCE       = 3
-    local SPAM_TRICKS         = { "flip", "spin" }
-    local SPAM_HOLD           = 0.06
-    local SPAM_INTERVAL       = 0.04
-    local START_MIN_AIR       = 0.5
-    local RELEASE_MARGIN      = 0.25
-    local KEY_OVERRIDE        = {}
+-- Tunables
+local RAY_UP       = 30
+local RAY_LEN      = 120
+local HOVER        = 4
+local LINE_SLACK   = 3
+local RUN_SPEED    = 160
+local RUN_DEADLINE = 400
+local TRICKS_SPEED        = 120
+local RUN_DEADLINE_TRICKS = 900
+local JUMP_VY             = 90
+local JUMP_EVERY          = 1.5
+local AIR_CLEARANCE       = 3
+local SPAM_TRICKS         = { "flip", "spin" }
+local SPAM_HOLD           = 0.06
+local SPAM_INTERVAL       = 0.04
+local START_MIN_AIR       = 0.5
+local RELEASE_MARGIN      = 0.25
+local KEY_OVERRIDE        = {}
+local TRICKS_GOAL         = 100000
 
-    -- ── Gate: are we in Moo York? (Course + RiderProgress) ──
-    local function inMooYork()
-        local rp = ReplicatedStorage:FindFirstChild("RiderProgress")
-        if rp and workspace:FindFirstChild("Course") then return rp end
-        return nil
+-- ── Detection — multi-signal so it can't false-negative ──
+local function getRiderProgress()
+    return ReplicatedStorage:FindFirstChild("RiderProgress")
+end
+
+local function inMooYork()
+    -- primary signals — any single one confirms
+    if workspace:FindFirstChild("Course") then return true end
+    if ReplicatedStorage:FindFirstChild("RiderProgress") then return true end
+    if ReplicatedStorage:FindFirstChild("ChallengeConfig") then return true end
+    if ReplicatedStorage:FindFirstChild("RunFinished") then return true end
+    -- secondary: position-based fallback (course runs Y 2000 → -7466, Z 0 → 11491)
+    local char = lp.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        local p = hrp.Position
+        if p.Y < -200 then return true end
+        if p.Z > 3500 then return true end
     end
+    return false
+end
 
-    local rProgress
-    local running = false
+local running = false
 
-    local mooStatus = Instance.new("TextLabel")
-    mooStatus.Size = UDim2.new(1, 0, 0, 52); mooStatus.BackgroundTransparency = 1
-    mooStatus.TextColor3 = COL.textDim; mooStatus.Font = Enum.Font.Gotham; mooStatus.TextSize = 11
-    mooStatus.TextWrapped = true; mooStatus.TextXAlignment = Enum.TextXAlignment.Left
-    mooStatus.TextYAlignment = Enum.TextYAlignment.Top; mooStatus.Text = ""; mooStatus.Parent = surprisePage
+-- ── Spiderweb hero banner ──
+local mooBanner = Instance.new("Frame")
+mooBanner.Size = UDim2.new(1, 0, 0, 56)
+mooBanner.BackgroundColor3 = COL.deepRed
+mooBanner.BackgroundTransparency = 0
+mooBanner.BorderSizePixel = 0
+mooBanner.ClipsDescendants = true
+mooBanner.Parent = surprisePage
+Instance.new("UICorner", mooBanner).CornerRadius = UDim.new(0, 10)
+local mooBannerStroke = Instance.new("UIStroke", mooBanner)
+mooBannerStroke.Color = COL.webRed
+mooBannerStroke.Thickness = 2
+mooBannerStroke.Transparency = 0
 
-    local function setStatus(txt) mooStatus.Text = ">> " .. txt end
+-- spiderweb background — two halves so it looks dense
+local webLeft = drawSpiderweb(mooBanner, 90, 0.55)
+webLeft.Position = UDim2.new(0, -15, 0.5, -45)
+local webRight = drawSpiderweb(mooBanner, 90, 0.55)
+webRight.Position = UDim2.new(1, -75, 0.5, -45)
+local webCenter = drawSpiderweb(mooBanner, 120, 0.35)
+webCenter.Position = UDim2.new(0.5, -60, 0.5, -60)
 
-    local function prepareCourse()
-        lp:SetAttribute("AdminNoWipe", true)
-        pcall(function()
-            local course = workspace:FindFirstChild("Course")
-            if course then
-                local obs = course:FindFirstChild("Obstacles")
-                if obs then
-                    for _, v in ipairs(obs:GetDescendants()) do
-                        if v:IsA("BasePart") then
-                            v.CanCollide = false
-                            v.CanTouch = false
-                        end
+-- banner text
+local mooTitle = Instance.new("TextLabel")
+mooTitle.Size = UDim2.new(1, -10, 0, 22)
+mooTitle.Position = UDim2.new(0, 5, 0, 8)
+mooTitle.BackgroundTransparency = 1
+mooTitle.Text = "🕸  M O O   Y O R K  🕸"
+mooTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+mooTitle.TextStrokeColor3 = Color3.fromRGB(80, 0, 0)
+mooTitle.TextStrokeTransparency = 0.3
+mooTitle.Font = Enum.Font.GothamBlack
+mooTitle.TextSize = 16
+mooTitle.TextXAlignment = Enum.TextXAlignment.Center
+mooTitle.ZIndex = 5
+mooTitle.Parent = mooBanner
+
+local mooSubtitle = Instance.new("TextLabel")
+mooSubtitle.Size = UDim2.new(1, -10, 0, 16)
+mooSubtitle.Position = UDim2.new(0, 5, 0, 32)
+mooSubtitle.BackgroundTransparency = 1
+mooSubtitle.Text = "AUTO COMPLETE — 3 ROUNDS"
+mooSubtitle.TextColor3 = Color3.fromRGB(255, 180, 180)
+mooSubtitle.TextStrokeColor3 = Color3.fromRGB(80, 0, 0)
+mooSubtitle.TextStrokeTransparency = 0.4
+mooSubtitle.Font = Enum.Font.GothamBold
+mooSubtitle.TextSize = 10
+mooSubtitle.TextXAlignment = Enum.TextXAlignment.Center
+mooSubtitle.ZIndex = 5
+mooSubtitle.Parent = mooBanner
+
+-- ── Status label ──
+local mooStatus = Instance.new("TextLabel")
+mooStatus.Size = UDim2.new(1, 0, 0, 52)
+mooStatus.BackgroundColor3 = Color3.fromRGB(20, 0, 0)
+mooStatus.BackgroundTransparency = 0.1
+mooStatus.TextColor3 = Color3.fromRGB(255, 235, 235)
+mooStatus.TextStrokeColor3 = Color3.fromRGB(80, 0, 0)
+mooStatus.TextStrokeTransparency = 0.5
+mooStatus.Font = Enum.Font.GothamMedium
+mooStatus.TextSize = 12
+mooStatus.TextWrapped = true
+mooStatus.TextXAlignment = Enum.TextXAlignment.Left
+mooStatus.TextYAlignment = Enum.TextYAlignment.Top
+mooStatus.Text = ">> waiting"
+mooStatus.Parent = surprisePage
+Instance.new("UICorner", mooStatus).CornerRadius = UDim.new(0, 6)
+local mooStatusStroke = Instance.new("UIStroke", mooStatus)
+mooStatusStroke.Color = COL.webRed
+mooStatusStroke.Thickness = 1
+mooStatusStroke.Transparency = 0.5
+
+local function setStatus(txt) mooStatus.Text = ">> " .. txt end
+
+-- ── The big spiderweb autocomplete button ──
+local autoBtn = Instance.new("TextButton")
+autoBtn.Size = UDim2.new(1, 0, 0, 54)
+autoBtn.BackgroundColor3 = Color3.fromRGB(80, 0, 0)
+autoBtn.BackgroundTransparency = 0
+autoBtn.BorderSizePixel = 0
+autoBtn.Text = ""
+autoBtn.AutoButtonColor = false
+autoBtn.ClipsDescendants = true
+autoBtn.Parent = surprisePage
+Instance.new("UICorner", autoBtn).CornerRadius = UDim.new(0, 10)
+local autoBtnStroke = Instance.new("UIStroke", autoBtn)
+autoBtnStroke.Color = Color3.fromRGB(255, 0, 0)
+autoBtnStroke.Thickness = 2.5
+autoBtnStroke.Transparency = 0
+
+-- spiderweb inside button
+drawSpiderweb(autoBtn, 54, 0.45)
+
+local autoBtnLabel = Instance.new("TextLabel")
+autoBtnLabel.Size = UDim2.new(1, -10, 1, 0)
+autoBtnLabel.Position = UDim2.new(0, 5, 0, 0)
+autoBtnLabel.BackgroundTransparency = 1
+autoBtnLabel.Text = "🕸  AUTO COMPLETE MOO YORK  🕸"
+autoBtnLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+autoBtnLabel.TextStrokeColor3 = Color3.fromRGB(80, 0, 0)
+autoBtnLabel.TextStrokeTransparency = 0.2
+autoBtnLabel.Font = Enum.Font.GothamBlack
+autoBtnLabel.TextSize = 15
+autoBtnLabel.TextXAlignment = Enum.TextXAlignment.Center
+autoBtnLabel.ZIndex = 5
+autoBtnLabel.Parent = autoBtn
+
+autoBtn.MouseButton1Down:Connect(function()
+    TweenService:Create(autoBtn, TweenInfo.new(0.08), {Size = UDim2.new(0.98, 0, 0, 52), BackgroundColor3 = Color3.fromRGB(140, 0, 0)}):Play()
+end)
+autoBtn.MouseButton1Up:Connect(function()
+    TweenService:Create(autoBtn, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = UDim2.new(1, 0, 0, 54), BackgroundColor3 = Color3.fromRGB(80, 0, 0)}):Play()
+end)
+autoBtn.MouseLeave:Connect(function()
+    TweenService:Create(autoBtn, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = UDim2.new(1, 0, 0, 54), BackgroundColor3 = Color3.fromRGB(80, 0, 0)}):Play()
+end)
+
+-- ── Pure helpers ──
+local function lineHeight(a, b, p)
+    local ab = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
+    local len2 = ab:Dot(ab)
+    if len2 < 1e-6 then return b.Y end
+    local t = math.clamp(Vector3.new(p.X - a.X, 0, p.Z - a.Z):Dot(ab) / len2, 0, 1)
+    return a.Y + (b.Y - a.Y) * t
+end
+
+local function timeToFloor(h, vy, g)
+    if g <= 0 then return 0 end
+    local disc = vy * vy + 2 * g * math.max(h, 0)
+    return math.max(0, (vy + math.sqrt(disc)) / g)
+end
+
+local function getChar()
+    local c = lp.Character
+    return c, c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChildOfClass("Humanoid")
+end
+
+local function waitUntil(pred, timeout)
+    local deadline = tick() + (timeout or 20)
+    while tick() < deadline do
+        if pred() then return true end
+        task.wait(0.2)
+    end
+    return false
+end
+
+local function findPad(name)
+    local ok, pads = pcall(function() return workspace.Course.Areas.StartHut.ChallengePads end)
+    if not ok or not pads then return nil, "ChallengePads not found" end
+    for _, pad in pads:GetChildren() do
+        if pad:GetAttribute("Challenge") == name then return pad end
+    end
+    return nil, 'no pad with Challenge == "' .. name .. '"'
+end
+
+local function matchesTrick(s, trick)
+    s = s:lower()
+    return s == trick or s:find(trick, 1, true) ~= nil
+end
+
+local function resolveTrickKeys()
+    local keys, via = {}, {}
+    local okB, bound = pcall(function() return ContextActionService:GetAllBoundActionInfo() end)
+    if not (okB and type(bound) == "table") then bound = nil end
+    local names = {}
+    if bound then
+        for action in pairs(bound) do table.insert(names, action) end
+        table.sort(names)
+    end
+    for _, trick in ipairs(SPAM_TRICKS) do
+        via[trick] = "no binding"
+        if KEY_OVERRIDE[trick] then
+            keys[trick], via[trick] = KEY_OVERRIDE[trick], "override"
+        elseif bound then
+            local best
+            for _, action in ipairs(names) do
+                local a = action:lower()
+                if a == trick then best = action; break end
+                if not best and matchesTrick(a, trick) then best = action end
+            end
+            if best then
+                via[trick] = best .. " has no KeyCode"
+                for _, it in ipairs(bound[best].inputTypes or {}) do
+                    if typeof(it) == "EnumItem" and it.EnumType == Enum.KeyCode then
+                        keys[trick], via[trick] = it, best
+                        break
                     end
                 end
             end
+        end
+    end
+    return keys, via, names
+end
+
+local function findScoreLabel()
+    local pg = lp:FindFirstChildOfClass("PlayerGui")
+    if not pg then return nil end
+    for _, d in ipairs(pg:GetDescendants()) do
+        if d.Name == "Total" and d:FindFirstChild("Title") then
+            local v = d:FindFirstChild("Value")
+            if v and v:IsA("TextLabel") then return v end
+        end
+    end
+end
+
+local function readScore(lbl)
+    local txt = lbl.Text:gsub("<[^>]->", "")
+    local cur = txt:match("^%s*([%d,]+)")
+    return cur and tonumber((cur:gsub(",", ""))) or nil
+end
+
+local VIM
+do
+    local ok, v = pcall(game.GetService, game, "VirtualInputManager")
+    VIM = ok and v or nil
+end
+
+local function holdUntil(seconds, shouldStop)
+    local t0 = tick()
+    while tick() - t0 < seconds and not shouldStop() do
+        task.wait(0.02)
+    end
+end
+
+local function pressKey(key, hold, shouldStop)
+    local okD = pcall(function() VIM:SendKeyEvent(true, key, false, game) end)
+    holdUntil(hold, shouldStop)
+    local okU = pcall(function() VIM:SendKeyEvent(false, key, false, game) end)
+    return okD and okU
+end
+
+local nodes = {
+    Vector3.new(0, 2000, 0), Vector3.new(417.84, 1699.63, 1164.8), Vector3.new(1003, 1512.44, 1032.24),
+    Vector3.new(1698.53, 1347.99, 1398.42), Vector3.new(2308.09, 1223.81, 1781.63), Vector3.new(2917.64, 1106.19, 2164.83),
+    Vector3.new(2957.01, 987.53, 2619.03), Vector3.new(2388.44, 781.55, 3060.76), Vector3.new(2018.95, 506.57, 3776.62),
+    Vector3.new(2048.72, 245.19, 4375.88), Vector3.new(1833.71, 38.97, 4803.8), Vector3.new(1234.14, -65.21, 4781.23),
+    Vector3.new(554.62, -257.86, 4755.64), Vector3.new(-44.98, -356.48, 4734.86), Vector3.new(-112.84, -426.46, 5002.95),
+    Vector3.new(186.09, -559.5, 5568.85), Vector3.new(485.01, -680.92, 6134.75), Vector3.new(783.92, -871.26, 6700.66),
+    Vector3.new(509.73, -1003.6, 7009.43), Vector3.new(90.89, -1150.57, 7144.26), Vector3.new(-251.79, -1388.8, 7254.57),
+    Vector3.new(-525.79, -1516.68, 7735.64), Vector3.new(-694.26, -1647.69, 8517.71), Vector3.new(-557.2, -1757.11, 8969.43),
+    Vector3.new(-197.46, -1836.5, 8982.98), Vector3.new(282.2, -1953.6, 9001.04), Vector3.new(761.86, -2123.22, 9019.1),
+    Vector3.new(1241.52, -2339.84, 9037.15), Vector3.new(1841.1, -2626.35, 9059.73), Vector3.new(2440.67, -2710.91, 9082.3),
+    Vector3.new(3040.25, -2828.92, 9104.87), Vector3.new(3639.82, -2955.09, 9127.41), Vector3.new(3830.87, -3035.4, 8854.31),
+    Vector3.new(3874.07, -3157.71, 8378.65), Vector3.new(4133.61, -3240.52, 8134.04), Vector3.new(4512.65, -3391.14, 7839.56),
+    Vector3.new(4891.7, -3467.16, 7545.07), Vector3.new(5287.69, -3550.38, 7289.14), Vector3.new(5612.77, -3683.39, 7913.6),
+    Vector3.new(5997.43, -3783.5, 8238.18), Vector3.new(6424.51, -3939.26, 8457.26), Vector3.new(6851.6, -4101.43, 8676.34),
+    Vector3.new(7287.57, -4189.13, 8860.23), Vector3.new(7401.99, -4305.66, 8497.25), Vector3.new(7441.85, -4401.96, 8179.74),
+    Vector3.new(7481.71, -4612.6, 7862.23), Vector3.new(7534.5, -4717.7, 7547.27), Vector3.new(7737.15, -4786.15, 7303.94),
+    Vector3.new(8030.44, -4925.66, 7031.94), Vector3.new(8323.72, -5009.88, 6759.94), Vector3.new(8617, -5087.63, 6487.93),
+    Vector3.new(8910.29, -5163.23, 6215.93), Vector3.new(9203.57, -5226.58, 5943.93), Vector3.new(9498.11, -5293.53, 5673.36),
+    Vector3.new(9829.99, -5377.16, 5861.43), Vector3.new(10124.48, -5456.96, 6240.48), Vector3.new(10418.96, -5623.39, 6619.53),
+    Vector3.new(10556.07, -5698.43, 6959.36), Vector3.new(10421.79, -5729.51, 7044.75), Vector3.new(10209.58, -5767.91, 7156.85),
+    Vector3.new(9997.36, -5805.92, 7268.94), Vector3.new(9785.15, -5843.93, 7381.04), Vector3.new(9502.2, -5927.55, 7530.5),
+    Vector3.new(9219.25, -6065.16, 7679.96), Vector3.new(8865.56, -6231.33, 7866.79), Vector3.new(8516.6, -6412.94, 8061.43),
+    Vector3.new(8377.56, -6489.19, 8384.43), Vector3.new(8327.02, -6535.84, 8619.05), Vector3.new(8276.48, -6582.5, 8853.67),
+    Vector3.new(8225.94, -6627.07, 9088.28), Vector3.new(8175.41, -6669.39, 9322.9), Vector3.new(8124.87, -6758.09, 9557.52),
+    Vector3.new(7993.42, -6786.84, 9692.88), Vector3.new(7942.88, -6853.38, 9927.5), Vector3.new(7892.34, -6979.9, 10162.11),
+    Vector3.new(7841.8, -7069.84, 10396.73), Vector3.new(7791.26, -7173.49, 10631.35), Vector3.new(7740.73, -7255.9, 10865.97),
+    Vector3.new(7690.19, -7430.1, 11100.59), Vector3.new(7639.65, -7455.16, 11335.21), Vector3.new(7605.96, -7466.35, 11491.62)
+}
+
+local function prepareCourse()
+    pcall(function() lp:SetAttribute("AdminNoWipe", true) end)
+    pcall(function()
+        local course = workspace:FindFirstChild("Course")
+        if course then
+            local obs = course:FindFirstChild("Obstacles")
+            if obs then
+                for _, v in ipairs(obs:GetDescendants()) do
+                    if v:IsA("BasePart") then
+                        v.CanCollide = false
+                        v.CanTouch = false
+                    end
+                end
+            end
+        end
+    end)
+end
+
+local function loadGoal()
+    pcall(function()
+        local cfg = require(ReplicatedStorage:WaitForChild("ChallengeConfig", 5))
+        if type(cfg.Tricks.Goal) == "number" then TRICKS_GOAL = cfg.Tricks.Goal end
+    end)
+end
+
+-- ── Core runner ──
+local function doChallenge(name)
+    if running then return end
+    if not inMooYork() then notify("Moo York", "First Enter Moo York", 4) return end
+    local rProgress = getRiderProgress()
+    if not rProgress then
+        -- wait a bit — RiderProgress may still be loading
+        waitUntil(getRiderProgress, 10)
+        rProgress = getRiderProgress()
+    end
+    if not rProgress then notify("Moo York", "RiderProgress not found", 4) return end
+
+    running = true
+    prepareCourse()
+    loadGoal()
+    local progressTarget = (name == "Tricks") and TRICKS_GOAL or 36800
+
+    for attempt = 1, 4 do
+        if not inMooYork() then setStatus("left Moo York — stopped") break end
+        setStatus(name .. " — attempt " .. attempt .. "/4")
+        local char, hrp, hum = getChar()
+        if not (hrp and hum) then task.wait(3) continue end
+
+        local pad, why = findPad(name)
+        if not pad then
+            setStatus(name .. " — " .. why)
+            task.wait(4)
+            continue
+        end
+        local padPos = pad:IsA("BasePart") and pad.Position or pad:GetPivot().Position
+        hrp.CFrame = CFrame.new(padPos + Vector3.new(0, 4, 0))
+        task.wait(3)
+
+        local started = waitUntil(function() return char:GetAttribute("InHut") ~= true end, 15)
+        if not started then task.wait(4) continue end
+
+        setStatus(name .. " — racing! InHut=" .. tostring(char:GetAttribute("InHut")))
+        local idx = 1
+        local done = false
+        local died = false
+        local conns = {}
+        local startTime = tick()
+
+        conns[1] = RunService.Heartbeat:Connect(function()
+            if hum and hum.Parent then hum.Health = hum.MaxHealth end
         end)
-    end
+        conns[2] = hum.Died:Connect(function() died = true end)
 
-    local function loadGoal()
-        pcall(function()
-            local cfg = require(ReplicatedStorage:WaitForChild("ChallengeConfig", 5))
-            if type(cfg.Tricks.Goal) == "number" then
-                TRICKS_GOAL, goalSource = cfg.Tricks.Goal, "ChallengeConfig"
-            end
-        end)
-    end
-
-    local nodes = {
-        Vector3.new(0, 2000, 0), Vector3.new(417.84, 1699.63, 1164.8), Vector3.new(1003, 1512.44, 1032.24),
-        Vector3.new(1698.53, 1347.99, 1398.42), Vector3.new(2308.09, 1223.81, 1781.63), Vector3.new(2917.64, 1106.19, 2164.83),
-        Vector3.new(2957.01, 987.53, 2619.03), Vector3.new(2388.44, 781.55, 3060.76), Vector3.new(2018.95, 506.57, 3776.62),
-        Vector3.new(2048.72, 245.19, 4375.88), Vector3.new(1833.71, 38.97, 4803.8), Vector3.new(1234.14, -65.21, 4781.23),
-        Vector3.new(554.62, -257.86, 4755.64), Vector3.new(-44.98, -356.48, 4734.86), Vector3.new(-112.84, -426.46, 5002.95),
-        Vector3.new(186.09, -559.5, 5568.85), Vector3.new(485.01, -680.92, 6134.75), Vector3.new(783.92, -871.26, 6700.66),
-        Vector3.new(509.73, -1003.6, 7009.43), Vector3.new(90.89, -1150.57, 7144.26), Vector3.new(-251.79, -1388.8, 7254.57),
-        Vector3.new(-525.79, -1516.68, 7735.64), Vector3.new(-694.26, -1647.69, 8517.71), Vector3.new(-557.2, -1757.11, 8969.43),
-        Vector3.new(-197.46, -1836.5, 8982.98), Vector3.new(282.2, -1953.6, 9001.04), Vector3.new(761.86, -2123.22, 9019.1),
-        Vector3.new(1241.52, -2339.84, 9037.15), Vector3.new(1841.1, -2626.35, 9059.73), Vector3.new(2440.67, -2710.91, 9082.3),
-        Vector3.new(3040.25, -2828.92, 9104.87), Vector3.new(3639.82, -2955.09, 9127.41), Vector3.new(3830.87, -3035.4, 8854.31),
-        Vector3.new(3874.07, -3157.71, 8378.65), Vector3.new(4133.61, -3240.52, 8134.04), Vector3.new(4512.65, -3391.14, 7839.56),
-        Vector3.new(4891.7, -3467.16, 7545.07), Vector3.new(5287.69, -3550.38, 7289.14), Vector3.new(5612.77, -3683.39, 7913.6),
-        Vector3.new(5997.43, -3783.5, 8238.18), Vector3.new(6424.51, -3939.26, 8457.26), Vector3.new(6851.6, -4101.43, 8676.34),
-        Vector3.new(7287.57, -4189.13, 8860.23), Vector3.new(7401.99, -4305.66, 8497.25), Vector3.new(7441.85, -4401.96, 8179.74),
-        Vector3.new(7481.71, -4612.6, 7862.23), Vector3.new(7534.5, -4717.7, 7547.27), Vector3.new(7737.15, -4786.15, 7303.94),
-        Vector3.new(8030.44, -4925.66, 7031.94), Vector3.new(8323.72, -5009.88, 6759.94), Vector3.new(8617, -5087.63, 6487.93),
-        Vector3.new(8910.29, -5163.23, 6215.93), Vector3.new(9203.57, -5226.58, 5943.93), Vector3.new(9498.11, -5293.53, 5673.36),
-        Vector3.new(9829.99, -5377.16, 5861.43), Vector3.new(10124.48, -5456.96, 6240.48), Vector3.new(10418.96, -5623.39, 6619.53),
-        Vector3.new(10556.07, -5698.43, 6959.36), Vector3.new(10421.79, -5729.51, 7044.75), Vector3.new(10209.58, -5767.91, 7156.85),
-        Vector3.new(9997.36, -5805.92, 7268.94), Vector3.new(9785.15, -5843.93, 7381.04), Vector3.new(9502.2, -5927.55, 7530.5),
-        Vector3.new(9219.25, -6065.16, 7679.96), Vector3.new(8865.56, -6231.33, 7866.79), Vector3.new(8516.6, -6412.94, 8061.43),
-        Vector3.new(8377.56, -6489.19, 8384.43), Vector3.new(8327.02, -6535.84, 8619.05), Vector3.new(8276.48, -6582.5, 8853.67),
-        Vector3.new(8225.94, -6627.07, 9088.28), Vector3.new(8175.41, -6669.39, 9322.9), Vector3.new(8124.87, -6758.09, 9557.52),
-        Vector3.new(7993.42, -6786.84, 9692.88), Vector3.new(7942.88, -6853.38, 9927.5), Vector3.new(7892.34, -6979.9, 10162.11),
-        Vector3.new(7841.8, -7069.84, 10396.73), Vector3.new(7791.26, -7173.49, 10631.35), Vector3.new(7740.73, -7255.9, 10865.97),
-        Vector3.new(7690.19, -7430.1, 11100.59), Vector3.new(7639.65, -7455.16, 11335.21), Vector3.new(7605.96, -7466.35, 11491.62)
-    }
-
-    local function lineHeight(a, b, p)
-        local ab = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
-        local len2 = ab:Dot(ab)
-        if len2 < 1e-6 then return b.Y end
-        local t = math.clamp(Vector3.new(p.X - a.X, 0, p.Z - a.Z):Dot(ab) / len2, 0, 1)
-        return a.Y + (b.Y - a.Y) * t
-    end
-
-    local function timeToFloor(h, vy, g)
-        if g <= 0 then return 0 end
-        local disc = vy * vy + 2 * g * math.max(h, 0)
-        return math.max(0, (vy + math.sqrt(disc)) / g)
-    end
-
-    local function getChar()
-        local c = lp.Character
-        return c, c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChildOfClass("Humanoid")
-    end
-
-    local function waitUntil(pred, timeout)
-        local deadline = tick() + (timeout or 20)
-        while tick() < deadline do
-            if pred() then return true end
-            task.wait(0.2)
-        end
-        return false
-    end
-
-    local function findPad(name)
-        local ok, pads = pcall(function() return workspace.Course.Areas.StartHut.ChallengePads end)
-        if not ok or not pads then return nil, "ChallengePads not found" end
-        for _, pad in pads:GetChildren() do
-            if pad:GetAttribute("Challenge") == name then return pad end
-        end
-        return nil, 'no pad with Challenge == "' .. name .. '"'
-    end
-
-    local function matchesTrick(s, trick)
-        s = s:lower()
-        return s == trick or s:find(trick, 1, true) ~= nil
-    end
-
-    local function resolveTrickKeys()
-        local keys, via = {}, {}
-        local okB, bound = pcall(function() return ContextActionService:GetAllBoundActionInfo() end)
-        if not (okB and type(bound) == "table") then bound = nil end
-        local names = {}
-        if bound then
-            for action in pairs(bound) do table.insert(names, action) end
-            table.sort(names)
-        end
-        for _, trick in ipairs(SPAM_TRICKS) do
-            via[trick] = "no binding"
-            if KEY_OVERRIDE[trick] then
-                keys[trick], via[trick] = KEY_OVERRIDE[trick], "override"
-            elseif bound then
-                local best
-                for _, action in ipairs(names) do
-                    local a = action:lower()
-                    if a == trick then best = action; break end
-                    if not best and matchesTrick(a, trick) then best = action end
-                end
-                if best then
-                    via[trick] = best .. " has no KeyCode"
-                    for _, it in ipairs(bound[best].inputTypes or {}) do
-                        if typeof(it) == "EnumItem" and it.EnumType == Enum.KeyCode then
-                            keys[trick], via[trick] = it, best
-                            break
-                        end
-                    end
-                end
-            end
-        end
-        return keys, via, names
-    end
-
-    local function findScoreLabel()
-        local pg = lp:FindFirstChildOfClass("PlayerGui")
-        if not pg then return nil end
-        for _, d in ipairs(pg:GetDescendants()) do
-            if d.Name == "Total" and d:FindFirstChild("Title") then
-                local v = d:FindFirstChild("Value")
-                if v and v:IsA("TextLabel") then return v end
-            end
-        end
-    end
-
-    local function readScore(lbl)
-        local txt = lbl.Text:gsub("<[^>]->", "")
-        local cur = txt:match("^%s*([%d,]+)")
-        return cur and tonumber((cur:gsub(",", ""))) or nil
-    end
-
-    local VIM
-    do
-        local ok, v = pcall(game.GetService, game, "VirtualInputManager")
-        VIM = ok and v or nil
-    end
-
-    local function holdUntil(seconds, shouldStop)
-        local t0 = tick()
-        while tick() - t0 < seconds and not shouldStop() do
-            task.wait(0.02)
-        end
-    end
-
-    local function pressKey(key, hold, shouldStop)
-        local okD = pcall(function() VIM:SendKeyEvent(true, key, false, game) end)
-        holdUntil(hold, shouldStop)
-        local okU = pcall(function() VIM:SendKeyEvent(false, key, false, game) end)
-        return okD and okU
-    end
-
-    local function doChallenge(name)
-        if running then return end
-        if not inMooYork() then notify("Moo York", "First Enter Moo York", 4) return end
-        running = true
-        prepareCourse()
-        loadGoal()
-        local progressTarget = (name == "Tricks") and TRICKS_GOAL or 36800
-
-        for attempt = 1, 4 do
-            if not inMooYork() then setStatus("left Moo York — stopped") break end
-            setStatus(name .. " — attempt " .. attempt .. "/4")
-            local char, hrp, hum = getChar()
-            if not (hrp and hum) then task.wait(3) continue end
-
-            local pad, why = findPad(name)
-            if not pad then
-                setStatus(name .. " — " .. why)
-                task.wait(4)
-                continue
-            end
-            local padPos = pad:IsA("BasePart") and pad.Position or pad:GetPivot().Position
-            hrp.CFrame = CFrame.new(padPos + Vector3.new(0, 4, 0))
-            task.wait(3)
-
-            local started = waitUntil(function() return char:GetAttribute("InHut") ~= true end, 15)
-            if not started then task.wait(4) continue end
-
-            setStatus(name .. " — racing! InHut=" .. tostring(char:GetAttribute("InHut")))
-            local idx = 1
-            local done = false
-            local died = false
-            local conns = {}
-            local startTime = tick()
-
-            conns[1] = RunService.Heartbeat:Connect(function()
-                if hum and hum.Parent then hum.Health = hum.MaxHealth end
-            end)
-            conns[2] = hum.Died:Connect(function() died = true end)
-
-            task.spawn(function()
-                while not done and not died do
-                    pcall(rProgress.FireServer, rProgress, math.clamp((idx - 1) / (#nodes - 1), 0, 1) * progressTarget)
-                    task.wait(0.5)
-                end
-            end)
-
-            local airborne, stunts, stuntVia, lastKick = false, 0, "-", 0
-            local airWindow, airLeft = 0, 0
-            local score = nil
-            local startPos = hrp.Position
-
-            if name == "Tricks" then
-                conns[3] = RunService.Heartbeat:Connect(function()
-                    if done or died or not hrp.Parent then return end
-                    hrp.AssemblyAngularVelocity = airborne and Vector3.new(0, 30, 0) or Vector3.zero
-                end)
-                task.spawn(function()
-                    local keys, via, boundNames = resolveTrickKeys()
-                    local summary = {}
-                    for _, tn in ipairs(SPAM_TRICKS) do
-                        table.insert(summary, tn .. "=" .. (keys[tn] and keys[tn].Name or ("none: " .. via[tn])))
-                    end
-                    stuntVia = table.concat(summary, " ")
-                    for _, tn in ipairs(SPAM_TRICKS) do
-                        if not keys[tn] then
-                            warn("[MooYork] no key for trick '" .. tn .. "'. Bound actions: " .. table.concat(boundNames, ", "))
-                            break
-                        end
-                    end
-                    local doneWindow, spamIdx = 0, 0
-                    local function stop() return done or died or airLeft < RELEASE_MARGIN end
-                    while not done and not died do
-                        if airborne and airWindow ~= doneWindow then
-                            doneWindow = airWindow
-                            while airborne and airLeft >= START_MIN_AIR and not (done or died) do
-                                spamIdx = spamIdx % #SPAM_TRICKS + 1
-                                local tn = SPAM_TRICKS[spamIdx]
-                                if keys[tn] then
-                                    local hold = math.min(SPAM_HOLD, math.max(airLeft - RELEASE_MARGIN, 0.05))
-                                    stuntVia = tn .. ":" .. (pressKey(keys[tn], hold, stop) and keys[tn].Name or "FAILED")
-                                    stunts = stunts + 1
-                                end
-                                task.wait(SPAM_INTERVAL)
-                            end
-                        end
-                        task.wait(0.03)
-                    end
-                end)
-                task.spawn(function()
-                    local lbl = findScoreLabel()
-                    while not done and not died do
-                        if lbl and lbl.Parent then
-                            local v = readScore(lbl)
-                            if v then score = v end
-                        else
-                            lbl = findScoreLabel()
-                        end
-                        task.wait(0.25)
-                    end
-                end)
-            end
-
-            local rayParams = RaycastParams.new()
-            rayParams.FilterType = Enum.RaycastFilterType.Exclude
-            rayParams.FilterDescendantsInstances = {char}
-            rayParams.CollisionGroup = hrp.CollisionGroup
-            local rayHit = false
-
-            conns[4] = RunService.Stepped:Connect(function()
-                if done or died or not hrp or not hrp.Parent then return end
-                if idx > #nodes then done = true return end
-
-                local target = nodes[idx]
-                local diff = target - hrp.Position
-                local flat = Vector3.new(diff.X, 0, diff.Z)
-
-                if flat.Magnitude < 30 then
-                    idx = idx + 1
-                    return
-                end
-
-                local dir = flat.Unit
-                local speed = (name == "Tricks") and TRICKS_SPEED or RUN_SPEED
-                hrp.AssemblyLinearVelocity = dir * speed + Vector3.new(0, hrp.AssemblyLinearVelocity.Y, 0)
-
-                if not (name == "Tricks" and airborne) then
-                    hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir)
-                end
-
-                local p = hrp.Position
-                local ray = workspace:Raycast(p + Vector3.new(0, RAY_UP, 0), Vector3.new(0, -RAY_LEN, 0), rayParams)
-                rayHit = ray ~= nil
-                local floorY, slack
-                if ray then
-                    floorY, slack = ray.Position.Y + HOVER, 0
-                else
-                    floorY, slack = lineHeight(idx > 1 and nodes[idx - 1] or startPos, target, p), LINE_SLACK
-                end
-
-                if p.Y < floorY - slack then
-                    local v = hrp.AssemblyLinearVelocity
-                    hrp.CFrame = CFrame.new(p.X, floorY, p.Z) * (hrp.CFrame - hrp.CFrame.Position)
-                    hrp.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
-                    p = hrp.Position
-                end
-                local wasAirborne = airborne
-                airborne = (p.Y - floorY) > AIR_CLEARANCE
-                if airborne and not wasAirborne then airWindow = airWindow + 1 end
-
-                if name == "Tricks" and not airborne and tick() - lastKick > JUMP_EVERY then
-                    lastKick = tick()
-                    local v = hrp.AssemblyLinearVelocity
-                    hrp.AssemblyLinearVelocity = Vector3.new(v.X, JUMP_VY, v.Z)
-                end
-
-                airLeft = airborne and timeToFloor(p.Y - floorY, hrp.AssemblyLinearVelocity.Y, workspace.Gravity) or 0
-            end)
-
-            local deadline = startTime + ((name == "Tricks") and RUN_DEADLINE_TRICKS or RUN_DEADLINE)
+        task.spawn(function()
             while not done and not died do
-                if not hrp.Parent or tick() > deadline or not inMooYork() then died = true end
-                if hrp.Parent then
-                    local line2
-                    if name == "Tricks" then
-                        line2 = string.format("air=%s tricks=%d score=%s/%d %s", airborne and "Y" or "n", stunts, score and tostring(score) or "?", TRICKS_GOAL, stuntVia)
-                    else
-                        local long = "-"
-                        if not rayHit then
-                            local r = workspace:Raycast(hrp.Position + Vector3.new(0, RAY_UP, 0), Vector3.new(0, -1000, 0), rayParams)
-                            long = r and (r.Instance.Name .. "@" .. math.floor(hrp.Position.Y + RAY_UP - r.Position.Y)) or "none"
-                        end
-                        line2 = string.format("grp=%s vy=%.0f long=%s", hrp.CollisionGroup, hrp.AssemblyLinearVelocity.Y, long)
-                    end
-                    setStatus(string.format("%s n%d/%d y=%.0f ray=%s\n%s", name, idx, #nodes,
-                        hrp.Position.Y, rayHit and "hit" or "MISS", line2))
-                end
+                pcall(rProgress.FireServer, rProgress, math.clamp((idx - 1) / (#nodes - 1), 0, 1) * progressTarget)
                 task.wait(0.5)
             end
+        end)
 
-            for _, c in conns do if c then pcall(c.Disconnect, c) end end
+        local airborne, stunts, stuntVia, lastKick = false, 0, "-", 0
+        local airWindow, airLeft = 0, 0
+        local score = nil
+        local startPos = hrp.Position
 
-            local goalMissed = (name == "Tricks") and done and score ~= nil and score < TRICKS_GOAL
-            if goalMissed then
-                setStatus(string.format("Tricks — course ended at %.0f/%.0f, retrying", score, TRICKS_GOAL))
-                task.wait(5)
-            elseif done then
-                local elapsed = tick() - startTime
-                setStatus(name .. " COMPLETE! Time: " .. math.floor(elapsed) .. "s")
-                notify("Moo York", name .. " done!")
-
-                task.wait(2)
-
-                local runFinished = ReplicatedStorage:FindFirstChild("RunFinished")
-                if runFinished then
-                    for i = 1, 5 do
-                        pcall(function() runFinished:FireServer(math.floor(elapsed), 1, progressTarget, nil) end)
-                        task.wait(0.2)
+        if name == "Tricks" then
+            conns[3] = RunService.Heartbeat:Connect(function()
+                if done or died or not hrp.Parent then return end
+                hrp.AssemblyAngularVelocity = airborne and Vector3.new(0, 30, 0) or Vector3.zero
+            end)
+            task.spawn(function()
+                local keys, via, boundNames = resolveTrickKeys()
+                local summary = {}
+                for _, tn in ipairs(SPAM_TRICKS) do
+                    table.insert(summary, tn .. "=" .. (keys[tn] and keys[tn].Name or ("none: " .. via[tn])))
+                end
+                stuntVia = table.concat(summary, " ")
+                for _, tn in ipairs(SPAM_TRICKS) do
+                    if not keys[tn] then
+                        warn("[MooYork] no key for trick '" .. tn .. "'. Bound actions: " .. table.concat(boundNames, ", "))
+                        break
                     end
+                end
+                local doneWindow, spamIdx = 0, 0
+                local function stop() return done or died or airLeft < RELEASE_MARGIN end
+                while not done and not died do
+                    if airborne and airWindow ~= doneWindow then
+                        doneWindow = airWindow
+                        while airborne and airLeft >= START_MIN_AIR and not (done or died) do
+                            spamIdx = spamIdx % #SPAM_TRICKS + 1
+                            local tn = SPAM_TRICKS[spamIdx]
+                            if keys[tn] then
+                                local hold = math.min(SPAM_HOLD, math.max(airLeft - RELEASE_MARGIN, 0.05))
+                                stuntVia = tn .. ":" .. (pressKey(keys[tn], hold, stop) and keys[tn].Name or "FAILED")
+                                stunts = stunts + 1
+                            end
+                            task.wait(SPAM_INTERVAL)
+                        end
+                    end
+                    task.wait(0.03)
+                end
+            end)
+            task.spawn(function()
+                local lbl = findScoreLabel()
+                while not done and not died do
+                    if lbl and lbl.Parent then
+                        local v = readScore(lbl)
+                        if v then score = v end
+                    else
+                        lbl = findScoreLabel()
+                    end
+                    task.wait(0.25)
+                end
+            end)
+        end
+
+        local rayParams = RaycastParams.new()
+        rayParams.FilterType = Enum.RaycastFilterType.Exclude
+        rayParams.FilterDescendantsInstances = {char}
+        rayParams.CollisionGroup = hrp.CollisionGroup
+        local rayHit = false
+
+        conns[4] = RunService.Stepped:Connect(function()
+            if done or died or not hrp or not hrp.Parent then return end
+            if idx > #nodes then done = true return end
+
+            local target = nodes[idx]
+            local diff = target - hrp.Position
+            local flat = Vector3.new(diff.X, 0, diff.Z)
+
+            if flat.Magnitude < 30 then
+                idx = idx + 1
+                return
+            end
+
+            local dir = flat.Unit
+            local speed = (name == "Tricks") and TRICKS_SPEED or RUN_SPEED
+            hrp.AssemblyLinearVelocity = dir * speed + Vector3.new(0, hrp.AssemblyLinearVelocity.Y, 0)
+
+            if not (name == "Tricks" and airborne) then
+                hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir)
+            end
+
+            local p = hrp.Position
+            local ray = workspace:Raycast(p + Vector3.new(0, RAY_UP, 0), Vector3.new(0, -RAY_LEN, 0), rayParams)
+            rayHit = ray ~= nil
+            local floorY, slack
+            if ray then
+                floorY, slack = ray.Position.Y + HOVER, 0
+            else
+                floorY, slack = lineHeight(idx > 1 and nodes[idx - 1] or startPos, target, p), LINE_SLACK
+            end
+
+            if p.Y < floorY - slack then
+                local v = hrp.AssemblyLinearVelocity
+                hrp.CFrame = CFrame.new(p.X, floorY, p.Z) * (hrp.CFrame - hrp.CFrame.Position)
+                hrp.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+                p = hrp.Position
+            end
+            local wasAirborne = airborne
+            airborne = (p.Y - floorY) > AIR_CLEARANCE
+            if airborne and not wasAirborne then airWindow = airWindow + 1 end
+
+            if name == "Tricks" and not airborne and tick() - lastKick > JUMP_EVERY then
+                lastKick = tick()
+                local v = hrp.AssemblyLinearVelocity
+                hrp.AssemblyLinearVelocity = Vector3.new(v.X, JUMP_VY, v.Z)
+            end
+
+            airLeft = airborne and timeToFloor(p.Y - floorY, hrp.AssemblyLinearVelocity.Y, workspace.Gravity) or 0
+        end)
+
+        local deadline = startTime + ((name == "Tricks") and RUN_DEADLINE_TRICKS or RUN_DEADLINE)
+        while not done and not died do
+            if not hrp.Parent or tick() > deadline or not inMooYork() then died = true end
+            if hrp.Parent then
+                local line2
+                if name == "Tricks" then
+                    line2 = string.format("air=%s tricks=%d score=%s/%d %s", airborne and "Y" or "n", stunts, score and tostring(score) or "?", TRICKS_GOAL, stuntVia)
                 else
-                    setStatus(name .. " — RunFinished not found in ReplicatedStorage")
+                    local long = "-"
+                    if not rayHit then
+                        local r = workspace:Raycast(hrp.Position + Vector3.new(0, RAY_UP, 0), Vector3.new(0, -1000, 0), rayParams)
+                        long = r and (r.Instance.Name .. "@" .. math.floor(hrp.Position.Y + RAY_UP - r.Position.Y)) or "none"
+                    end
+                    line2 = string.format("grp=%s vy=%.0f long=%s", hrp.CollisionGroup, hrp.AssemblyLinearVelocity.Y, long)
                 end
-
-                task.wait(10)
-                break
-            else
-                setStatus(name .. " — died/timeout, retrying")
-                task.wait(5)
+                setStatus(string.format("%s n%d/%d y=%.0f ray=%s\n%s", name, idx, #nodes,
+                    hrp.Position.Y, rayHit and "hit" or "MISS", line2))
             end
+            task.wait(0.5)
         end
-        running = false
-        setStatus("ready")
-    end
 
-    -- ── Section divider ──
-    local mooDivider = Instance.new("Frame")
-    mooDivider.Size = UDim2.new(1, 0, 0, 1); mooDivider.BackgroundColor3 = COL.accent
-    mooDivider.BackgroundTransparency = 0.3; mooDivider.BorderSizePixel = 0; mooDivider.Parent = surprisePage
+        for _, c in conns do if c then pcall(c.Disconnect, c) end end
 
-    local mooTitle = Instance.new("TextLabel")
-    mooTitle.Size = UDim2.new(1, 0, 0, 24); mooTitle.BackgroundTransparency = 1
-    mooTitle.Text = "🏁  MOO YORK AUTO COMPLETE"; mooTitle.TextColor3 = COL.accentLight
-    mooTitle.Font = Enum.Font.GothamBold; mooTitle.TextSize = 12
-    mooTitle.TextXAlignment = Enum.TextXAlignment.Left; mooTitle.Parent = surprisePage
+        local goalMissed = (name == "Tricks") and done and score ~= nil and score < TRICKS_GOAL
+        if goalMissed then
+            setStatus(string.format("Tricks — course ended at %.0f/%.0f, retrying", score, TRICKS_GOAL))
+            task.wait(5)
+        elseif done then
+            local elapsed = tick() - startTime
+            setStatus(name .. " COMPLETE! Time: " .. math.floor(elapsed) .. "s")
+            notify("Moo York", name .. " done!")
 
-    -- ── Individual challenge buttons ──
-    addButtonRow(surprisePage, "TIME  ( beat 5:00 )", function()
-        if not inMooYork() then notify("Moo York", "First Enter Moo York", 4) return end
-        task.spawn(doChallenge, "Time")
-    end)
+            task.wait(2)
 
-    addButtonRow(surprisePage, "TRICKS  ( 100k pts )", function()
-        if not inMooYork() then notify("Moo York", "First Enter Moo York", 4) return end
-        task.spawn(doChallenge, "Tricks")
-    end)
+            local runFinished = ReplicatedStorage:FindFirstChild("RunFinished")
+            if runFinished then
+                for i = 1, 5 do
+                    pcall(function() runFinished:FireServer(math.floor(elapsed), 1, progressTarget, nil) end)
+                    task.wait(0.2)
+                end
+            else
+                setStatus(name .. " — RunFinished not found in ReplicatedStorage")
+            end
 
-    addButtonRow(surprisePage, "MINO  ( beat Jackfroze )", function()
-        if not inMooYork() then notify("Moo York", "First Enter Moo York", 4) return end
-        task.spawn(doChallenge, "Mino")
-    end)
-
-    -- ── Main auto-complete button ──
-    local function runAll()
-        if running then return end
-        if not inMooYork() then notify("Moo York", "First Enter Moo York", 4) return end
-        waitUntil(function() return (findPad("Time")) ~= nil end, 30)
-        for _, ch in ipairs({ "Time", "Mino", "Tricks" }) do
-            if not inMooYork() then break end
-            doChallenge(ch)
+            task.wait(10)
+            break
+        else
+            setStatus(name .. " — died/timeout, retrying")
+            task.wait(5)
         end
-        notify("DONE", "Moo York run finished")
     end
+    running = false
+    setStatus("ready")
+end
 
-    addButtonRow(surprisePage, "⚡ AUTO COMPLETE MOO YORK ⚡", function()
-        if not inMooYork() then notify("Moo York", "First Enter Moo York", 4) return end
-        task.spawn(runAll)
-    end)
+local function runAll()
+    if running then return end
+    if not inMooYork() then notify("Moo York", "First Enter Moo York", 4) return end
+    waitUntil(function() return (findPad("Time")) ~= nil end, 30)
+    for _, ch in ipairs({ "Time", "Mino", "Tricks" }) do
+        if not inMooYork() then break end
+        doChallenge(ch)
+    end
+    notify("DONE", "Moo York run finished")
+end
 
-    -- ── Auto-start toggle ──
-    addToggleRow(surprisePage, "AUTO START 3 ROUNDS ON ENTER", function(on) end, false)
+autoBtn.MouseButton1Click:Connect(function()
+    if running then notify("Moo York", "Already running", 2) return end
+    if not inMooYork() then notify("Moo York", "First Enter Moo York", 4) return end
+    playSound("rbxassetid://12221976")
+    task.spawn(runAll)
+end)
 
-    -- ── Auto start on entering Moo York ──
-    task.spawn(function()
-        local autoFired = false
-        local autoStartOn = false
-        while mooStatus:IsDescendantOf(game) do
+-- live status refresh
+task.spawn(function()
+    while mooStatus:IsDescendantOf(game) do
+        if not running then
             if inMooYork() then
-                if autoStartOn and not autoFired and not running then
-                    autoFired = true
-                    task.spawn(runAll)
-                end
+                setStatus("ready — press the button to auto complete")
             else
-                autoFired = false
+                setStatus("not in Moo York — First Enter Moo York")
             end
-            task.wait(2)
         end
-    end)
-
-    task.spawn(function()
-        while mooStatus:IsDescendantOf(game) do
-            if not running then
-                setStatus(inMooYork() and "ready — pick a challenge or auto complete" or "Not in Moo York — First Enter Moo York")
-            end
-            task.wait(2)
-        end
-    end)
-end)()
+        task.wait(2)
+    end
+end)
 
 -- ═══════════ BONUS PAGE ═══════════
 local bonusPage = addPage("Bonus")
@@ -2225,7 +2384,8 @@ local function getAuraDelay() return AURA.minDelay + math.random() * (AURA.maxDe
 local nextAuraFire = tick() + getAuraDelay()
 
 RunService.Heartbeat:Connect(function()
-    if not killAuraOn or not FlingRE then return end
+    if not killAuraOn then return end
+    if not FlingRE then findRemotes(); return end
     local now = tick()
     if now < nextAuraFire then return end
     local myChar = lp.Character; local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
