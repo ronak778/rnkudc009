@@ -24,10 +24,8 @@ local CONFIG = {
 -- YOUR SCRIPT  (runs after a successful / previously saved verification)
 ---------------------------------------------------------------------
 local function onVerified()
-    -- ▼▼▼ PUT YOUR SCRIPT HERE ▼▼▼
-    -- loadstring(game:HttpGet("https://raw.githubusercontent.com/undocall/UDC0091236/refs/heads/main/Bull%20battles%20auto%20thunder%20%E2%9A%A1"))()
-    end
-
+    loadstring(game:HttpGet("https://raw.githubusercontent.com/undocall/UDC0091236/refs/heads/main/Bull%20battles%20auto%20thunder%20%E2%9A%A1"))()
+end
 ---------------------------------------------------------------------
 -- SERVICES
 ---------------------------------------------------------------------
