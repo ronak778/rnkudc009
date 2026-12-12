@@ -1,1020 +1,704 @@
 --[[
-  ╔═══════════════════════════════════════════════════════════╗
-  ║           UNDOCALLS HUB — FINAL EDITION  v6              ║
-  ║     Strict Anomaly Detection · Scanner · ESP             ║
-  ║     Ghost Terminal · Anomaly guide · FPS Boost           ║
-  ╚═══════════════════════════════════════════════════════════╝
+    ▄▀█ █▄ █ █▀█ █▀▄▀█ ▄▀█ █   █▄█
+    █▀█ █ ▀█ █▄█ █ ▀ █ █▀█ █▄▄  █
+    GHOST / ANOMALY  •  KEY PANEL
+
+    EDIT ONLY THE CONFIG BELOW, then put your script inside onVerified().
 ]]
 
--- ════════════════════════════════════════════════════════════
+---------------------------------------------------------------------
+-- CONFIG  (the 4 things you need to edit)
+---------------------------------------------------------------------
+local CONFIG = {
+    Key            = "TEST24",                 -- 🔑 the valid key (change it to invalidate all saved logins)
+    DiscordInvite  = "https://discord.gg/AUqu8YvHRw",      -- 💬 invite code or full link, e.g. "abc123" or "https://discord.gg/abc123"
+    ImageId        = "rbxassetid://78841768689548",    -- 🖼️ your Discord profile picture (uploaded to Roblox)
+    Username       = "YOUR_ROBLOX_USERNAME",          -- 👤 shown in the panel (leave "" to use the player's own name)
+
+    Title          = "ANOMALY",
+    Subtitle       = "KEY SYSTEM  •  ENTITY ACCESS",
+    SaveFile       = "Anomaly_Access.dat",
+}
+
+---------------------------------------------------------------------
+-- YOUR SCRIPT  (runs after a successful / previously saved verification)
+---------------------------------------------------------------------
+local function onVerified()
+    -- ▼▼▼ PUT YOUR SCRIPT HERE ▼▼▼
+    -- loadstring(game:HttpGet("https://raw.githubusercontent.com/undocall/UDC0091236/refs/heads/main/Bull%20battles%20auto%20thunder%20%E2%9A%A1"))()
+    -- ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
+end
+
+---------------------------------------------------------------------
 -- SERVICES
--- ════════════════════════════════════════════════════════════
-local Players           = game:GetService("Players")
-local RunService        = game:GetService("RunService")
-local UserInputService  = game:GetService("UserInputService")
-local TweenService      = game:GetService("TweenService")
-local CollectionService = game:GetService("CollectionService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local StarterGui        = game:GetService("StarterGui")
-local Workspace         = game:GetService("Workspace")
-local Lighting          = game:GetService("Lighting")
+---------------------------------------------------------------------
+local Players          = game:GetService("Players")
+local TweenService     = game:GetService("TweenService")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local HttpService      = game:GetService("HttpService")
+local StarterGui       = game:GetService("StarterGui")
 
 local LocalPlayer = Players.LocalPlayer
-local ENV = (getgenv and getgenv()) or _G
-if ENV.__FTA_UNLOAD then pcall(ENV.__FTA_UNLOAD) end
+local Camera      = workspace.CurrentCamera
 
--- ════════════════════════════════════════════════════════════
--- KEY SYSTEM
--- ════════════════════════════════════════════════════════════
-local VALID_KEY    = "TEST24"
-local KEY_FILE     = "undocalls_final_key.txt"
-local DISCORD_LINK = "https://discord.gg/AUqu8YvHRw"
-local keyVerified  = false
-pcall(function()
-    if isfile and isfile(KEY_FILE) then
-        if readfile(KEY_FILE) == VALID_KEY then keyVerified = true end
+---------------------------------------------------------------------
+-- KEY SAVING  (stores a hash of the key; if you change CONFIG.Key the old save no longer matches)
+---------------------------------------------------------------------
+local canFS = typeof(isfile) == "function" and typeof(readfile) == "function" and typeof(writefile) == "function"
+
+local function hashKey(s)
+    s = "ANOM::" .. tostring(s) .. "::SIG"
+    local h = 2166136261
+    for i = 1, #s do
+        h = bit32.bxor(h, s:byte(i))
+        h = (h * 16777619) % 4294967296
+    end
+    return string.format("%08x", h) .. string.format("%04x", #s)
+end
+
+local function isSaved()
+    if not canFS then return false end
+    local ok, data = pcall(function()
+        if isfile(CONFIG.SaveFile) then return readfile(CONFIG.SaveFile) end
+    end)
+    return ok and data == hashKey(CONFIG.Key)
+end
+
+local function saveVerification()
+    if not canFS then return end
+    pcall(writefile, CONFIG.SaveFile, hashKey(CONFIG.Key))
+end
+
+---------------------------------------------------------------------
+-- ALREADY VERIFIED? SKIP THE PANEL
+---------------------------------------------------------------------
+if isSaved() then
+    pcall(function()
+        StarterGui:SetCore("SendNotification", {
+            Title = CONFIG.Title,
+            Text = "Access restored. Welcome back.",
+            Duration = 4,
+        })
+    end)
+    onVerified()
+    return
+end
+
+---------------------------------------------------------------------
+-- HELPERS
+---------------------------------------------------------------------
+local function new(class, props, children)
+    local o = Instance.new(class)
+    local parent
+    for k, v in pairs(props or {}) do
+        if k == "Parent" then parent = v else o[k] = v end
+    end
+    for _, c in ipairs(children or {}) do c.Parent = o end
+    if parent then o.Parent = parent end
+    return o
+end
+
+local function tw(o, t, props, style, dir)
+    local tween = TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), props)
+    tween:Play()
+    return tween
+end
+
+local function corner(r) return new("UICorner", { CornerRadius = UDim.new(0, r) }) end
+local function round() return new("UICorner", { CornerRadius = UDim.new(1, 0) }) end
+
+local function seq(...)
+    local cols, kps = { ... }, {}
+    for i, c in ipairs(cols) do
+        kps[i] = ColorSequenceKeypoint.new((i - 1) / (#cols - 1), c)
+    end
+    return ColorSequence.new(kps)
+end
+
+---------------------------------------------------------------------
+-- PALETTE
+---------------------------------------------------------------------
+local CYAN   = Color3.fromRGB(0, 255, 225)
+local VIOLET = Color3.fromRGB(140, 80, 255)
+local PINK   = Color3.fromRGB(255, 60, 200)
+local GREEN  = Color3.fromRGB(70, 255, 150)
+local RED    = Color3.fromRGB(255, 70, 90)
+local TEXT   = Color3.fromRGB(232, 236, 255)
+local DIM    = Color3.fromRGB(128, 138, 172)
+
+local LED_NORMAL  = seq(CYAN, VIOLET, PINK, VIOLET, CYAN)
+local LED_SUCCESS = seq(GREEN, CYAN, GREEN, CYAN, GREEN)
+local LED_FAIL    = seq(RED, PINK, RED, PINK, RED)
+
+---------------------------------------------------------------------
+-- GUI ROOT
+---------------------------------------------------------------------
+local function getParent()
+    local ok, p = pcall(function() return (gethui and gethui()) or game:GetService("CoreGui") end)
+    if ok and p then return p end
+    return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local guiParent = getParent()
+local old = guiParent:FindFirstChild("AnomalyKeyPanel")
+if old then old:Destroy() end
+
+local gui = new("ScreenGui", {
+    Name = "AnomalyKeyPanel",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    DisplayOrder = 999,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+})
+local okParent = pcall(function() gui.Parent = guiParent end)
+if not okParent or not gui.Parent then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+
+local alive = true
+local conns = {}
+
+local function destroyAll()
+    alive = false
+    for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+    if gui then gui:Destroy() end
+end
+
+-- dim backdrop
+local backdrop = new("Frame", {
+    Size = UDim2.fromScale(1, 1),
+    BackgroundColor3 = Color3.fromRGB(2, 2, 8),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    Parent = gui,
+})
+tw(backdrop, 0.8, { BackgroundTransparency = 0.45 })
+
+---------------------------------------------------------------------
+-- PANEL
+---------------------------------------------------------------------
+local W, H = 440, 324
+
+local root = new("Frame", {
+    Name = "Root",
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.fromOffset(W, H),
+    BackgroundTransparency = 1,
+    Parent = gui,
+})
+
+local function calcScale()
+    local vp = Camera and Camera.ViewportSize or Vector2.new(1280, 720)
+    return math.clamp(math.min(vp.X / 480, vp.Y / 380), 0.5, 1.15)
+end
+local baseScale = calcScale()
+local uiScale = new("UIScale", { Scale = baseScale * 0.82, Parent = root })
+
+-- atmospheric glow behind the panel
+local glow = new("ImageLabel", {
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.new(1, 70, 1, 70),
+    BackgroundTransparency = 1,
+    Image = "rbxassetid://5028857084",
+    ScaleType = Enum.ScaleType.Slice,
+    SliceCenter = Rect.new(24, 24, 276, 276),
+    ImageColor3 = CYAN,
+    ImageTransparency = 1,
+    ZIndex = 0,
+    Parent = root,
+})
+
+-- animated LED border
+local led = new("Frame", {
+    Size = UDim2.fromScale(1, 1),
+    BackgroundColor3 = Color3.new(1, 1, 1),
+    BorderSizePixel = 0,
+    Parent = root,
+}, { corner(18) })
+local ledGrad = new("UIGradient", { Color = LED_NORMAL, Parent = led })
+
+-- main body (CanvasGroup lets everything fade together)
+local main = new("CanvasGroup", {
+    Position = UDim2.fromOffset(2, 2),
+    Size = UDim2.new(1, -4, 1, -4),
+    BackgroundColor3 = Color3.fromRGB(10, 9, 22),
+    BorderSizePixel = 0,
+    GroupTransparency = 1,
+    Parent = root,
+}, { corner(16) })
+-- background lives in its own frame (a UIGradient on the CanvasGroup itself would tint all contents dark)
+new("Frame", {
+    Size = UDim2.fromScale(1, 1),
+    BackgroundColor3 = Color3.new(1, 1, 1),
+    BorderSizePixel = 0,
+    Parent = main,
+}, {
+    new("UIGradient", {
+        Color = seq(Color3.fromRGB(24, 14, 46), Color3.fromRGB(9, 9, 20), Color3.fromRGB(7, 16, 28)),
+        Rotation = 90,
+    }),
+})
+
+-- drag zone
+local dragZone = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 186),
+    BackgroundTransparency = 1,
+    Active = true,
+    Parent = main,
+})
+
+-- particle layer
+local fx = new("Frame", {
+    Size = UDim2.fromScale(1, 1),
+    BackgroundTransparency = 1,
+    ClipsDescendants = true,
+    Parent = main,
+})
+
+local function spawnParticle(big)
+    task.spawn(function()
+        local sz = big and math.random(28, 50) or math.random(2, 4)
+        local colors = { CYAN, VIOLET, PINK, TEXT }
+        local p = new("Frame", {
+            Size = UDim2.fromOffset(sz, sz),
+            BackgroundColor3 = colors[math.random(1, big and 3 or 4)],
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            Parent = fx,
+        }, { round() })
+        task.wait(math.random() * 5)
+        while alive and p.Parent do
+            local x = math.random(0, W - 10)
+            local dur = big and math.random(10, 16) or math.random(5, 9)
+            p.Position = UDim2.fromOffset(x, H + 20)
+            p.BackgroundTransparency = big and 0.93 or 0.25
+            tw(p, dur, {
+                Position = UDim2.fromOffset(x + math.random(-50, 50), -50),
+                BackgroundTransparency = 1,
+            }, Enum.EasingStyle.Linear)
+            task.wait(dur)
+        end
+    end)
+end
+for _ = 1, 4 do spawnParticle(true) end
+for _ = 1, 18 do spawnParticle(false) end
+
+-- scanline
+local scan = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 46),
+    Position = UDim2.fromOffset(0, -46),
+    BackgroundColor3 = CYAN,
+    BorderSizePixel = 0,
+    Parent = main,
+})
+new("UIGradient", {
+    Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.5, 0.93),
+        NumberSequenceKeypoint.new(1, 1),
+    }),
+    Rotation = 90,
+    Parent = scan,
+})
+task.spawn(function()
+    while alive do
+        scan.Position = UDim2.fromOffset(0, -46)
+        tw(scan, 3.2, { Position = UDim2.fromOffset(0, H) }, Enum.EasingStyle.Linear)
+        task.wait(5)
     end
 end)
 
--- ════════════════════════════════════════════════════════════
--- GHOST THEME (Shared by Key UI & Main UI)
--- ════════════════════════════════════════════════════════════
-local GHOST = {
-    Void      = Color3.fromRGB(6, 8, 12),
-    Abyss     = Color3.fromRGB(10, 14, 22),
-    Glass     = Color3.fromRGB(18, 24, 34),
-    Cyan      = Color3.fromRGB(80, 220, 255),
-    CyanDim   = Color3.fromRGB(40, 130, 170),
-    Violet    = Color3.fromRGB(150, 90, 255),
-    VioletDim = Color3.fromRGB(80, 50, 150),
-    Bone      = Color3.fromRGB(226, 234, 240),
-    Blood     = Color3.fromRGB(240, 40, 90),
-    Signal    = Color3.fromRGB(0, 255, 190),
-    ToggleOff = Color3.fromRGB(30, 35, 45),
-}
-local HEADER_IMAGE   = "rbxassetid://78841768689548"
-local FLOATING_IMAGE = "rbxassetid://92620158630208"
+---------------------------------------------------------------------
+-- AVATAR / BRANDING
+---------------------------------------------------------------------
+local halo = new("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.new(0.5, 0, 0, 62),
+    Size = UDim2.fromOffset(150, 150),
+    BackgroundColor3 = VIOLET,
+    BackgroundTransparency = 0.86,
+    BorderSizePixel = 0,
+    Parent = main,
+}, { round() })
 
--- ════════════════════════════════════════════════════════════
--- ANOMALY GUIDE LIST (Direct from AnomalyInfo)
--- ════════════════════════════════════════════════════════════
-local ANOMALY_LIST = {
-    {Name="Owl Neck",          Clue="Some necks turn further than they should."},
-    {Name="The Stretcher",     Clue="Watch the gap between collar and head."},
-    {Name="Folded Man",        Clue="Legs belong on the floor."},
-    {Name="Backhand",          Clue="Shoulders only bend one way."},
-    {Name="The Twitcher",      Clue="Nervous? Or broken?"},
-    {Name="The Watcher",       Clue="It only moves when you look away."},
-    {Name="Copycat",           Clue="Turn your head. Does someone follow?"},
-    {Name="Wrong Screen",      Clue="Who reads a screen facing away?"},
-    {Name="Lag",               Clue="Reality skips a frame."},
-    {Name="Seat Thief",        Clue="Weren't they sitting somewhere else?"},
-    {Name="The Grin",          Clue="Faces don't appear out of nowhere."},
-    {Name="Levitator",         Clue="Everyone sits on the seat. Almost."},
-    {Name="Long Reach",        Clue="Count where the fingertips end."},
-    {Name="The Murmur",        Clue="Nobody here is talking. Listen anyway."},
-    {Name="Cold Skin",         Clue="Some passengers look drained of life."},
-    {Name="No Reflection",     Clue="Everyone shows up in the glass. Almost."},
-    {Name="Caller ID",         Clue="Look at what's on their screen."},
-    {Name="Wrong Way Up",      Clue="Which end goes to the ear?"},
-    {Name="Bottomless Cup",    Clue="That's a very long sip."},
-    {Name="Endless Lunch",     Clue="Every other sandwich gets smaller."},
-    {Name="Boneless Grip",     Clue="Hands hold poles. They don't wrap."},
-    {Name="Phantom Watch",     Clue="Checking the time on what?"},
-    {Name="Long Grief",        Clue="Hands should stay on the head."},
-    {Name="Bottomless Bag",    Clue="How deep does that bag go?"},
-    {Name="Through and Through",Clue="Folded hands rest on the stomach."},
-    {Name="Familiar Writing",  Clue="Read what they're writing."},
-    {Name="Self-Reading Paper",Clue="Pages need hands to turn."},
-    {Name="Click Click Click", Clue="Get close. Listen to the pen."},
-    {Name="Weightless Read",   Clue="Books rest in hands."},
-    {Name="Breathing Luggage", Clue="Bags don't breathe."},
-    {Name="Look Up",           Clue="Staring at the ceiling is fine."},
-    {Name="Dead Asleep",       Clue="Heads nod. They don't fall."},
-    {Name="Bad Playlist",      Clue="What are they listening to?"},
-    {Name="Straight Reflection",Clue="Asleep in the seat, awake in glass."},
-    {Name="Back of the Head",  Clue="Check the reflection behind them."},
-    {Name="Wandering Face",    Clue="Faces stay on the front of heads."},
-    {Name="Ear to Ear",        Clue="Some smiles go too far."},
-    {Name="Sudden Stare",      Clue="A head snaps toward you."},
-    {Name="Neck Out",          Clue="Heads stay on top of necks."},
-    {Name="Watching Glass",    Clue="Their reflection is looking at you."},
-    {Name="Glass Face",        Clue="A face in the window."},
-    {Name="Extra Hand",        Clue="Count the arms."},
-    {Name="Wrong Knees",       Clue="Knees bend one way."},
-    {Name="Loose Wrist",       Clue="Watch the hands closely."},
-    {Name="Wrong Way Round",   Clue="Seats face one way."},
-    {Name="Uneven",            Clue="One arm and one leg are longer."},
-    {Name="Out of Body",       Clue="Something keeps trying to leave them."},
-    {Name="Night Stand",       Clue="Watch them when the lights die."},
-    {Name="Afterglow",         Clue="Nobody should be visible in the dark."},
-    {Name="Night Eyes",        Clue="Look for glowing eyes."},
-    {Name="Shuffle",           Clue="Memorize poses before the blackout."},
-    {Name="Off Beat",          Clue="67 event. One can't do the gesture."},
-    {Name="The Runner",        Clue="RUN event. Back off, turn, shoot."},
-    {Name="Ceiling Crawler",   Clue="Empty or not? Look up."},
-    {Name="Fare Dodger",       Clue="Watch who the conductor stops at."},
-    {Name="The Ambush",        Clue="Shoot the one that lunges."},
-    {Name="Hitchhiker",        Clue="Shoot the body it is in right now."},
-    {Name="Loose End",         Clue="Shoot it before the timer runs out."},
-    {Name="Dead Stop",         Clue="Mash to get up, then shoot."},
-    {Name="Uninvited",         Clue="Who isn't clapping?"},
-    {Name="Misprint",          Clue="Spot the one difference."},
-    {Name="Light Sleeper",     Clue="Watch their heads."},
-    {Name="Still Breathing",   Clue="One chest still moves."},
-    {Name="Doppelganger",      Clue="That face looks familiar."},
-    {Name="Display Model",     Clue="One mannequin is breathing."},
-    {Name="Tall Order",        Clue="Check how tall the heads are."},
-    {Name="Carry-On",          Clue="Watch the bags."},
-    {Name="Live Feed",         Clue="Peek at the phones."},
-    {Name="Leg Swap",          Clue="Watch the crossed legs."},
-    {Name="Wrong End",         Clue="How are the pens held?"},
-    {Name="Balloon Head",      Clue="One head swells."},
-    {Name="See-Through",       Clue="Look through the passengers."},
-    {Name="Upside Cup",        Clue="Check how the cups are held."},
-}
+local avatarHolder = new("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0),
+    Position = UDim2.new(0.5, 0, 0, 14),
+    Size = UDim2.fromOffset(94, 94),
+    BackgroundColor3 = Color3.new(1, 1, 1),
+    BorderSizePixel = 0,
+    Parent = main,
+}, { round() })
+local ringGrad = new("UIGradient", { Color = seq(CYAN, VIOLET, PINK, CYAN), Parent = avatarHolder })
 
--- ════════════════════════════════════════════════════════════
--- STATE
--- ════════════════════════════════════════════════════════════
-local state = {
-    esp = false, autoScan = false,
-    alive = true, unlocked = false,
-    fpsBoost = false, antiKick = false,
-}
+local avatarBg = new("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.new(1, -6, 1, -6),
+    BackgroundColor3 = Color3.fromRGB(12, 10, 26),
+    BorderSizePixel = 0,
+    ClipsDescendants = true,
+    Parent = avatarHolder,
+}, { round() })
 
-local models, trackers, conns = {}, {}, {}
-local current, espObjects = {}, {}
-local scanResult      = setmetatable({}, { __mode = "k" })
-local scanTried       = setmetatable({}, { __mode = "k" })
-local scanBusy        = false
-local scannerRemote   = nil
-local runsFolder, gui, espFolder
+new("TextLabel", { -- ghost fallback while image id is a placeholder
+    Size = UDim2.fromScale(1, 1),
+    BackgroundTransparency = 1,
+    Text = "👻",
+    TextSize = 40,
+    Font = Enum.Font.GothamBold,
+    TextColor3 = TEXT,
+    Parent = avatarBg,
+})
+new("ImageLabel", {
+    Size = UDim2.fromScale(1, 1),
+    BackgroundTransparency = 1,
+    Image = CONFIG.ImageId,
+    ScaleType = Enum.ScaleType.Crop,
+    Parent = avatarBg,
+}, { round() })
 
--- ════════════════════════════════════════════════════════════
--- HELPERS
--- ════════════════════════════════════════════════════════════
-local function track(c) conns[#conns + 1] = c; return c end
-local function basePart(parent, name)
-    local p = parent:FindFirstChild(name)
-    return (p and p:IsA("BasePart")) and p or nil
-end
-local function trackerFor(model, now)
-    local tr = trackers[model]
-    if not tr then
-        tr = { firstSeen = now }
-        trackers[model] = tr
+-- title
+local title = new("TextLabel", {
+    Position = UDim2.fromOffset(0, 110),
+    Size = UDim2.new(1, 0, 0, 30),
+    BackgroundTransparency = 1,
+    Text = CONFIG.Title,
+    Font = Enum.Font.GothamBlack,
+    TextSize = 26,
+    TextColor3 = Color3.new(1, 1, 1),
+    Parent = main,
+})
+local titleGrad = new("UIGradient", { Color = seq(CYAN, VIOLET, PINK, VIOLET, CYAN), Parent = title })
+
+new("TextLabel", {
+    Position = UDim2.fromOffset(0, 140),
+    Size = UDim2.new(1, 0, 0, 14),
+    BackgroundTransparency = 1,
+    Text = CONFIG.Subtitle,
+    Font = Enum.Font.GothamMedium,
+    TextSize = 11,
+    TextColor3 = DIM,
+    Parent = main,
+})
+
+local who = (CONFIG.Username ~= "" and CONFIG.Username ~= "YOUR_ROBLOX_USERNAME") and CONFIG.Username or LocalPlayer.Name
+new("TextLabel", {
+    Position = UDim2.fromOffset(0, 158),
+    Size = UDim2.new(1, 0, 0, 18),
+    BackgroundTransparency = 1,
+    RichText = true,
+    Text = '<font color="#00ffe1">•</font>  OPERATOR  <font color="#ffffff"><b>@' .. who .. '</b></font>',
+    Font = Enum.Font.Gotham,
+    TextSize = 12,
+    TextColor3 = DIM,
+    Parent = main,
+})
+
+-- close button
+local closeBtn = new("TextButton", {
+    AnchorPoint = Vector2.new(1, 0),
+    Position = UDim2.new(1, -12, 0, 12),
+    Size = UDim2.fromOffset(26, 26),
+    BackgroundColor3 = Color3.fromRGB(24, 20, 44),
+    Text = "X",
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    TextColor3 = DIM,
+    AutoButtonColor = false,
+    Parent = main,
+}, { round() })
+
+---------------------------------------------------------------------
+-- KEY INPUT (hidden until "Enter" is pressed)
+---------------------------------------------------------------------
+local SLOT_Y = 190
+local slot = new("CanvasGroup", {
+    Position = UDim2.fromOffset(22, SLOT_Y + 8),
+    Size = UDim2.fromOffset(W - 48, 42),
+    BackgroundColor3 = Color3.fromRGB(14, 14, 30),
+    GroupTransparency = 1,
+    Visible = false,
+    Parent = main,
+}, { corner(10) })
+local slotStroke = new("UIStroke", { Color = VIOLET, Thickness = 1.5, Transparency = 0.2, Parent = slot })
+
+local box = new("TextBox", {
+    Size = UDim2.new(1, -24, 1, 0),
+    Position = UDim2.fromOffset(12, 0),
+    BackgroundTransparency = 1,
+    Text = "",
+    PlaceholderText = "ENTER YOUR KEY",
+    PlaceholderColor3 = Color3.fromRGB(95, 104, 140),
+    TextColor3 = TEXT,
+    Font = Enum.Font.GothamMedium,
+    TextSize = 14,
+    ClearTextOnFocus = false,
+    Parent = slot,
+})
+box.Focused:Connect(function() tw(slotStroke, 0.25, { Color = CYAN, Transparency = 0 }) end)
+box.FocusLost:Connect(function() tw(slotStroke, 0.25, { Color = VIOLET, Transparency = 0.2 }) end)
+
+---------------------------------------------------------------------
+-- BUTTONS
+---------------------------------------------------------------------
+local btnRow = new("Frame", {
+    Position = UDim2.fromOffset(22, 242),
+    Size = UDim2.fromOffset(W - 48, 42),
+    BackgroundTransparency = 1,
+    Parent = main,
+})
+
+local function makeButton(text, pos, filled)
+    local body = new("Frame", {
+        Position = pos,
+        Size = UDim2.new(0.5, -6, 1, 0),
+        BackgroundColor3 = filled and Color3.new(1, 1, 1) or Color3.fromRGB(16, 16, 34),
+        BorderSizePixel = 0,
+        Parent = btnRow,
+    }, { corner(10) })
+    local stroke = new("UIStroke", {
+        Color = filled and CYAN or VIOLET,
+        Thickness = 1.5,
+        Transparency = filled and 1 or 0.25,
+        Parent = body,
+    })
+    local scale = new("UIScale", { Scale = 1, Parent = body })
+    local grad
+    if filled then
+        grad = new("UIGradient", { Color = seq(CYAN, VIOLET, CYAN), Parent = body })
     end
-    return tr
-end
-
--- ════════════════════════════════════════════════════════════
--- STRICT VISUAL DETECTORS (No Guessing)
--- ════════════════════════════════════════════════════════════
-local function hasBackFace(model)
-    for _, c in ipairs(model:GetDescendants()) do
-        if c.Name == "BackPlate" and c:IsA("BasePart") then
-            local d = c:FindFirstChildWhichIsA("Decal")
-            if d and d.Transparency < 0.95 then return true end
+    local label = new("TextLabel", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Text = text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 14,
+        TextColor3 = filled and Color3.fromRGB(6, 6, 16) or TEXT,
+        Parent = body,
+    })
+    local hit = new("TextButton", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Text = "",
+        Parent = body,
+    })
+    hit.MouseEnter:Connect(function()
+        tw(scale, 0.18, { Scale = 1.04 })
+        if filled then tw(stroke, 0.18, { Transparency = 0 }) else
+            tw(stroke, 0.18, { Transparency = 0, Color = CYAN })
+            tw(body, 0.18, { BackgroundColor3 = Color3.fromRGB(26, 24, 52) })
         end
-    end
-    return false
-end
-
-local function checkAbsoluteProps(model)
-    local flags = {}
-    -- Absolute cup/phone checks (no baselines)
-    for _, name in ipairs({"Coffee", "Cup", "Phone"}) do
-        local prop = model:FindFirstChild(name, true)
-        if prop and prop:IsA("BasePart") then
-            if prop.CFrame.UpVector.Y < -0.4 then
-                flags[#flags+1] = { reason = "PropFlipped:"..name, score = 3 }
-            end
+    end)
+    hit.MouseLeave:Connect(function()
+        tw(scale, 0.18, { Scale = 1 })
+        if filled then tw(stroke, 0.18, { Transparency = 1 }) else
+            tw(stroke, 0.18, { Transparency = 0.25, Color = VIOLET })
+            tw(body, 0.18, { BackgroundColor3 = Color3.fromRGB(16, 16, 34) })
         end
-    end
-    return flags
+    end)
+    hit.MouseButton1Down:Connect(function() tw(scale, 0.08, { Scale = 0.96 }) end)
+    hit.MouseButton1Up:Connect(function() tw(scale, 0.12, { Scale = 1.04 }) end)
+    return { Body = body, Label = label, Hit = hit, Grad = grad }
 end
 
-local function checkExtraLimbs(model)
-    local flags = {}
-    -- Exact names from AnomalyInfo
-    for _, name in ipairs({"ThirdArm", "BagHand", "SoulLeak", "ExtraArm"}) do
-        if model:FindFirstChild(name, true) then
-            flags[#flags+1] = { reason = "Extra Body Part", score = 3 }
+local getKeyBtn = makeButton("GET KEY", UDim2.fromOffset(0, 0), false)
+local enterBtn  = makeButton("ENTER", UDim2.new(0.5, 6, 0, 0), true)
+
+-- status line
+local status = new("TextLabel", {
+    Position = UDim2.fromOffset(0, 292),
+    Size = UDim2.new(1, 0, 0, 18),
+    BackgroundTransparency = 1,
+    Text = "•  AWAITING KEY",
+    Font = Enum.Font.GothamMedium,
+    TextSize = 11,
+    TextColor3 = DIM,
+    Parent = main,
+})
+local function setStatus(text, color)
+    status.Text = text
+    tw(status, 0.25, { TextColor3 = color or DIM })
+end
+
+---------------------------------------------------------------------
+-- ACTIONS
+---------------------------------------------------------------------
+-- Get Key → open Discord
+getKeyBtn.Hit.MouseButton1Click:Connect(function()
+    local raw = tostring(CONFIG.DiscordInvite)
+    local code = raw:match("discord%.gg/([%w%-_]+)") or raw:match("discord%.com/invite/([%w%-_]+)") or raw
+    local link = "https://discord.gg/" .. code
+
+    pcall(function() if setclipboard then setclipboard(link) end end)
+
+    -- tries to pop the invite open in the Discord desktop app
+    pcall(function()
+        local req = (syn and syn.request) or http_request or request
+        if req then
+            req({
+                Url = "http://127.0.0.1:6463/rpc?v=1",
+                Method = "POST",
+                Headers = { ["Content-Type"] = "application/json", ["Origin"] = "https://discord.com" },
+                Body = HttpService:JSONEncode({
+                    cmd = "INVITE_BROWSER",
+                    args = { code = code },
+                    nonce = HttpService:GenerateGUID(false),
+                }),
+            })
         end
+    end)
+
+    setStatus("DISCORD OPENING  •  LINK COPIED", CYAN)
+end)
+
+-- shake
+local function shake()
+    local start = root.Position
+    for _, off in ipairs({ -12, 12, -8, 8, -3, 0 }) do
+        tw(root, 0.045, { Position = UDim2.new(start.X.Scale, start.X.Offset + off, start.Y.Scale, start.Y.Offset) }, Enum.EasingStyle.Sine)
+        task.wait(0.045)
     end
-    return flags
+    root.Position = start
 end
 
--- ════════════════════════════════════════════════════════════
--- MAIN DETECTION REBUILD
--- ════════════════════════════════════════════════════════════
-local function rebuild(now)
-    local snap = {}
-    local function add(subject, reason, score)
-        if not subject or not subject.Parent then return end
-        local e = snap[subject]
-        if not e then e = {subject=subject, score=0, reasons={}}; snap[subject]=e end
-        if (e.reasons[reason] or 0) < score then e.reasons[reason]=score end
-        if score > e.score then e.score=score end
-    end
-
-    -- Tags (Live Feed, Whispering)
-    for _, inst in ipairs(CollectionService:GetTagged("LiveFeed")) do
-        local cur = inst.Parent
-        while cur do if models[cur] then add(cur, "Live Camera Tag", 3); break end; cur = cur.Parent end
-    end
-    for _, inst in ipairs(CollectionService:GetTagged("NearSound")) do
-        local cur = inst.Parent
-        while cur do if models[cur] then add(cur, "Whispering", 2); break end; cur = cur.Parent end
-    end
-
-    -- Per-model strict checks
-    for model, hum in pairs(models) do
-        if not model.Parent or hum.Parent ~= model then
-            models[model] = nil; trackers[model] = nil
-        else
-            -- Skip real players and self
-            if Players:GetPlayerFromCharacter(model) or model == LocalPlayer.Character or model:GetAttribute("Innocent") == true then
-                models[model] = nil; trackers[model] = nil
-            else
-                local tr = trackerFor(model, now)
-                local head = basePart(model, "Head")
-                local hrp = basePart(model, "HumanoidRootPart")
-
-                -- 1. Physical Distortions
-                local ll = basePart(model, "Left Leg") or basePart(model, "LeftUpperLeg")
-                local rl = basePart(model, "Right Leg") or basePart(model, "RightUpperLeg")
-                if ll and rl and (ll.Transparency >= 0.9 or rl.Transparency >= 0.9) then add(model, "Legs Invisible", 3) end
-                
-                if head then
-                    if head.Size.X > 2.5 or head.Size.Z > 2.5 then add(model, "Head Too Wide", 3) end
-                    if head.Size.Y > 2.5 then add(model, "Head Too Tall", 3) end
-                    if head.Transparency > 0.3 then add(model, "Transparent Body", 3) end
-                end
-                
-                local leftArm = basePart(model, "Left Arm") or basePart(model, "LeftLowerArm")
-                if leftArm and leftArm.Size.Y > 3 then add(model, "Arm Too Long", 3) end
-
-                -- 2. Hover
-                local seat = hum.SeatPart
-                if hrp and seat then
-                    if (hrp.Position.Y - seat.Position.Y) > 2.5 then add(model, "Floating Off Seat", 3) end
-                end
-
-                -- 3. Server-Set Attributes (from your AnomalyInfo dump)
-                if model:GetAttribute("NoReflection")  then add(model, "No Reflection", 3) end
-                if model:GetAttribute("ReflectLook")   then add(model, "Wrong Reflection Pose", 3) end
-                if model:GetAttribute("ReflectFace")   then add(model, "Face In Window", 3) end
-                if model:GetAttribute("PageGhost")     then add(model, "Page Turning Alone", 3) end
-                if model:GetAttribute("SipForever")    then add(model, "Drinking Forever", 3) end
-                if model:GetAttribute("LegSwap")       then add(model, "Legs Swapped", 3) end
-                if model:GetAttribute("NeckLock")      then add(model, "Head Locked On You", 3) end
-                if model:GetAttribute("HoverUp")       then add(model, "Rising Off Seat", 3) end
-                
-                -- Child Attributes
-                local notebook = model:FindFirstChild("Notebook")
-                if notebook and notebook:GetAttribute("NoInk") ~= nil then add(model, "Pen Wrong End Down", 3) end
-
-                -- 4. Specialized Strict Checks
-                if hasBackFace(model) then add(model, "Face On Back Of Head", 3) end
-                
-                for _, f in ipairs(checkExtraLimbs(model)) do add(model, f.reason, f.score) end
-                for _, f in ipairs(checkAbsoluteProps(model)) do add(model, f.reason, f.score) end
-
-                -- 5. Scanner Confirmed
-                if scanResult[model] == "Detected" then add(model, "Scanner Confirmed", 4) end
-
-                -- 6. Dark Event Detection
-                local dark = model:GetAttribute("LightsOut") or LocalPlayer:GetAttribute("LightsOut")
-                if dark then
-                    for _, d in ipairs(model:GetDescendants()) do
-                        if d:IsA("BasePart") and d.Material == Enum.Material.Neon and d.Transparency < 0.9 then
-                            add(model, "Glowing In Dark", 3); break
-                        end
-                    end
-                end
-            end
-        end
-    end
-
-    -- Refine: Only keep score 3 and 4
-    local toRemove = {}
-    for subject, e in pairs(snap) do
-        if e.score < 3 then
-            toRemove[#toRemove+1] = subject
-        else
-            local old = current[subject]
-            e.since = old and old.since or now
-        end
-    end
-    for _, s in ipairs(toRemove) do snap[s] = nil end
-    current = snap
-end
-
--- ════════════════════════════════════════════════════════════
--- ESP
--- ════════════════════════════════════════════════════════════
-local TIER = {
-    [3] = { word = "ANOMALY",   color = GHOST.Blood, fill = 0.55 },
-    [4] = { word = "CONFIRMED", color = GHOST.Violet, fill = 0.40 },
-}
-
-local SIGNAL_MAP = {
-    { m = "Scanner Confirmed",          l = "SCANNER HIT",             p = 100 },
-    { m = "Live Camera Tag",            l = "LIVE CAMERA",             p = 90  },
-    { m = "Face On Back Of Head",       l = "FACE ON BACK",            p = 88  },
-    { m = "Head Locked On You",         l = "LOCKED ON YOU",           p = 85  },
-    { m = "No Reflection",              l = "NO REFLECTION",           p = 84  },
-    { m = "Wrong Reflection Pose",      l = "WRONG REFLECTION",        p = 83  },
-    { m = "Face In Window",             l = "FACE IN WINDOW",          p = 83  },
-    { m = "Legs Swapped",               l = "LEGS SWAPPED",            p = 82  },
-    { m = "Floating Off Seat",          l = "FLOATING",                p = 78  },
-    { m = "Rising Off Seat",            l = "RISING OFF SEAT",         p = 78  },
-    { m = "Soul Leaving Body",          l = "SOUL LEAVING",            p = 75  },
-    { m = "Extra Body Part",            l = "EXTRA LIMB",              p = 74  },
-    { m = "Drinking Forever",           l = "DRINKING FOREVER",        p = 74  },
-    { m = "Page Turning Alone",         l = "PAGE TURNS ITSELF",       p = 74  },
-    { m = "Glowing In Dark",            l = "GLOWING IN DARK",         p = 73  },
-    { m = "Legs Invisible",             l = "NO LEGS",                 p = 70  },
-    { m = "Arm Too Long",               l = "ARM TOO LONG",            p = 68  },
-    { m = "Head Too Wide",              l = "HEAD TOO BIG",            p = 68  },
-    { m = "Head Too Tall",              l = "HEAD TOO TALL",           p = 68  },
-    { m = "Transparent Body",           l = "SEE-THROUGH",             p = 65  },
-    { m = "^PropFlipped:Phone",         l = "PHONE BACKWARDS",         p = 75  },
-    { m = "^PropFlipped:Coffee",        l = "CUP UPSIDE DOWN",         p = 75  },
-    { m = "^PropFlipped:Cup",           l = "CUP UPSIDE DOWN",         p = 75  },
-    { m = "^PropAttr:NoInk",            l = "PEN WRONG END DOWN",      p = 70  },
-    { m = "^PropAttr:NeckLock",         l = "HEAD LOCKED",             p = 80  },
-}
-
-local function topSignal(entry)
-    local best, bestP = "SUSPICIOUS", -1
-    for reason in pairs(entry.reasons) do
-        for _, rule in ipairs(SIGNAL_MAP) do
-            if reason:match(rule.m) and rule.p > bestP then
-                bestP = rule.p; best = rule.l
-            end
-        end
-    end
-    return best
-end
-
-local function makeEsp(subject)
-    local hl = Instance.new("Highlight")
-    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    hl.Parent = espFolder
-
-    local bb = Instance.new("BillboardGui")
-    bb.AlwaysOnTop = true
-    bb.Size = UDim2.fromOffset(220, 60)
-    bb.StudsOffset = Vector3.new(0, 3.5, 0)
-    bb.Parent = espFolder
-
-    local verdict = Instance.new("TextLabel")
-    verdict.Size = UDim2.new(1,0,0,32)
-    verdict.Position = UDim2.fromOffset(0,0)
-    verdict.BackgroundTransparency = 1
-    verdict.Font = Enum.Font.GothamBlack
-    verdict.TextSize = 22
-    verdict.TextStrokeTransparency = 0
-    verdict.TextStrokeColor3 = Color3.new(0,0,0)
-    verdict.Parent = bb
-
-    local reason = Instance.new("TextLabel")
-    reason.Size = UDim2.new(1,0,0,22)
-    reason.Position = UDim2.fromOffset(0,32)
-    reason.BackgroundTransparency = 1
-    reason.Font = Enum.Font.GothamBold
-    reason.TextSize = 13
-    reason.TextStrokeTransparency = 0.3
-    reason.TextStrokeColor3 = Color3.new(0,0,0)
-    reason.Parent = bb
-
-    return { hl=hl, bb=bb, verdict=verdict, reason=reason }
-end
-
-local function destroyEsp(obj)
-    pcall(obj.hl.Destroy, obj.hl)
-    pcall(obj.bb.Destroy, obj.bb)
-end
-
-local function syncEsp()
-    for subject, obj in pairs(espObjects) do
-        local e = current[subject]
-        if not state.esp or not e or not subject.Parent then
-            destroyEsp(obj); espObjects[subject] = nil
-        end
-    end
-    if not state.esp or not espFolder then return end
-
-    for subject, entry in pairs(current) do
-        local obj = espObjects[subject]
-        if not obj then
-            obj = makeEsp(subject); espObjects[subject] = obj
-        end
-
-        local score = math.min(entry.score, 4)
-        local tier  = TIER[score] or TIER[3]
-        local sig   = topSignal(entry)
-
-        obj.hl.Adornee = subject
-        obj.hl.FillColor = tier.color
-        obj.hl.OutlineColor = tier.color
-        obj.hl.FillTransparency = tier.fill
-        obj.hl.OutlineTransparency = 0
-
-        local head = subject:IsA("Model") and basePart(subject, "Head") or nil
-        obj.bb.Adornee = head or subject
-
-        obj.verdict.Text = tier.word
-        obj.verdict.TextColor3 = tier.color
-
-        obj.reason.Text = sig
-        obj.reason.TextColor3 = tier.color:Lerp(Color3.new(1,1,1), 0.3)
+local ledOverride = false
+local function flashLed(sequence, hold)
+    ledOverride = true
+    ledGrad.Color = sequence
+    tw(glow, 0.2, { ImageColor3 = sequence.Keypoints[1].Value })
+    if hold then
+        task.delay(hold, function()
+            if alive then ledGrad.Color = LED_NORMAL; ledOverride = false end
+        end)
     end
 end
 
--- ════════════════════════════════════════════════════════════
--- SCANNER (Strict Targeting)
--- ════════════════════════════════════════════════════════════
-local scanState = { active=false, model=nil, startedAt=0 }
-
-local function abortScan()
-    if scanState.active then
-        pcall(scannerRemote.FireServer, scannerRemote, "Cancel")
-        scanState.active=false; scanState.model=nil; scanBusy=false
-    end
+-- close panel (animated)
+local closing = false
+local function closePanel(callback)
+    if closing then return end
+    closing = true
+    tw(main, 0.45, { GroupTransparency = 1 })
+    tw(glow, 0.45, { ImageTransparency = 1 })
+    tw(led, 0.45, { BackgroundTransparency = 1 })
+    tw(backdrop, 0.5, { BackgroundTransparency = 1 })
+    tw(uiScale, 0.5, { Scale = baseScale * 0.85 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+    task.wait(0.55)
+    destroyAll()
+    if callback then task.spawn(callback) end
 end
 
-local function scanUses()
-    if LocalPlayer:GetAttribute("GuideScan") then return 99 end
-    return (LocalPlayer:GetAttribute("RunScans") or 0) + (LocalPlayer:GetAttribute("SupScannerUses") or 0) + (LocalPlayer:GetAttribute("SupScanner") or 0)
-end
+closeBtn.MouseEnter:Connect(function() tw(closeBtn, 0.15, { BackgroundColor3 = RED, TextColor3 = Color3.new(1, 1, 1) }) end)
+closeBtn.MouseLeave:Connect(function() tw(closeBtn, 0.15, { BackgroundColor3 = Color3.fromRGB(24, 20, 44), TextColor3 = DIM }) end)
+closeBtn.MouseButton1Click:Connect(function() closePanel() end)
 
-local function canScan()
-    local p = LocalPlayer
-    return p:GetAttribute("InRun")==true and not p:GetAttribute("Down")
-        and p:GetAttribute("Difficulty") ~= "Nightmare" and p:GetAttribute("Phase")=="Watching"
-        and not p:GetAttribute("EmoteId") and not p:GetAttribute("RadioOut")
-        and not p:GetAttribute("CoinFlip") and scanUses() > 0
-end
-
-local function tryScan(now)
-    if not scannerRemote or not scannerRemote.Parent then return end
-    if not canScan() then if scanState.active then abortScan() end; return end
-    local cam = Workspace.CurrentCamera; if not cam then return end
-
-    if scanState.active then
-        local model = scanState.model
-        local hrp = model and basePart(model, "HumanoidRootPart")
-        if not hrp then abortScan(); return end
-        local delta = hrp.Position - cam.CFrame.Position
-        local ang = math.acos(math.clamp(delta.Unit:Dot(cam.CFrame.LookVector),-1,1))
-        if delta.Magnitude >= 22 or ang >= 0.384 then abortScan(); return end
-        if now - scanState.startedAt >= 2.5 then
-            pcall(scannerRemote.FireServer, scannerRemote, "Finish", cam.CFrame.Position, cam.CFrame.LookVector)
-            scanState.active=false; task.delay(4, function() scanBusy=false end)
-        end
+-- Verify
+local busy = false
+local function submit()
+    if busy or closing then return end
+    local input = (box.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if input == "" then
+        setStatus("!  PLEASE ENTER A KEY", PINK)
+        task.spawn(shake)
         return
     end
 
-    if scanBusy then return end
+    busy = true
+    setStatus("•  VERIFYING SIGNAL...", CYAN)
+    task.wait(0.7)
 
-    local best, bestPri = nil, -math.huge
-    for model in pairs(models) do
-        if not scanTried[model] and not scanResult[model] then
-            local hrp = basePart(model, "HumanoidRootPart")
-            if hrp then
-                local delta = hrp.Position - cam.CFrame.Position
-                local ang = math.acos(math.clamp(delta.Unit:Dot(cam.CFrame.LookVector),-1,1))
-                if delta.Magnitude < 22 and ang < 0.384 then
-                    local e = current[model]
-                    -- STRICT: Only scan if score is 3 (ANOMALY) or 4
-                    if e and e.score >= 3 then
-                        local pri = e.score * 1000 - delta.Magnitude
-                        if pri > bestPri then bestPri = pri; best = model end
-                    end
-                end
-            end
+    if input == CONFIG.Key then
+        saveVerification()
+        flashLed(LED_SUCCESS)
+        tw(slotStroke, 0.3, { Color = GREEN })
+        setStatus("ACCESS GRANTED", GREEN)
+        task.wait(1.3)
+        closePanel(onVerified)
+    else
+        flashLed(LED_FAIL, 0.9)
+        tw(slotStroke, 0.2, { Color = RED })
+        setStatus("INVALID KEY", RED)
+        task.spawn(shake)
+        task.wait(0.9)
+        if alive then
+            tw(slotStroke, 0.3, { Color = VIOLET })
+            setStatus("•  AWAITING KEY", DIM)
         end
-    end
-    if not best then return end
-
-    local ok = pcall(scannerRemote.FireServer, scannerRemote, "Scan", best, cam.CFrame.Position, cam.CFrame.LookVector)
-    if ok then
-        scanState.active=true; scanState.model=best; scanState.startedAt=now
-        scanBusy=true; scanTried[best]=true
-    end
-end
-
--- ════════════════════════════════════════════════════════════
--- RESET
--- ════════════════════════════════════════════════════════════
-local function resetRun()
-    for k in pairs(scanResult) do scanResult[k]=nil end
-    for k in pairs(scanTried)  do scanTried[k]=nil end
-    current={}
-    scanBusy=false; scanState.active=false; scanState.model=nil
-end
-
--- ════════════════════════════════════════════════════════════
--- MAIN UI (Ghost Frequency Theme)
--- ════════════════════════════════════════════════════════════
-local function buildMainUI()
-    local pg = LocalPlayer:WaitForChild("PlayerGui")
-    local old = pg:FindFirstChild("UndocallsHub"); if old then old:Destroy() end
-    gui = Instance.new("ScreenGui")
-    gui.Name="UndocallsHub"; gui.ResetOnSpawn=false; gui.DisplayOrder=999999; gui.Parent=pg
-
-    local main = Instance.new("Frame")
-    main.Size=UDim2.fromOffset(520,340); main.Position=UDim2.new(0.5,-260,0.5,-170)
-    main.BackgroundColor3=GHOST.Abyss; main.Visible=false; main.Parent=gui
-    Instance.new("UICorner",main).CornerRadius=UDim.new(0,12)
-    local stroke=Instance.new("UIStroke",main); stroke.Color=GHOST.CyanDim; stroke.Thickness=1.5
-
-    -- Top Bar
-    local topBar=Instance.new("Frame"); topBar.Size=UDim2.new(1,0,0,65); topBar.BackgroundColor3=GHOST.Glass; topBar.Parent=main
-    Instance.new("UICorner",topBar).CornerRadius=UDim.new(0,12)
-    local topFill=Instance.new("Frame"); topFill.Size=UDim2.new(1,0,0.5,0); topFill.Position=UDim2.new(0,0,0.5,0); topFill.BackgroundColor3=GHOST.Glass; topFill.BorderSizePixel=0; topFill.Parent=topBar
-
-    local hImg=Instance.new("ImageLabel"); hImg.Size=UDim2.fromOffset(45,45); hImg.Position=UDim2.fromOffset(10,10); hImg.BackgroundTransparency=1; hImg.Image=HEADER_IMAGE; hImg.Parent=topBar
-    Instance.new("UICorner",hImg).CornerRadius=UDim.new(1,0)
-
-    local title=Instance.new("TextLabel"); title.Size=UDim2.new(1,-70,1,0); title.Position=UDim2.fromOffset(65,0); title.BackgroundTransparency=1; title.Text="UNDOCALLS // SYSTEM\nGHOST FREQUENCY"; title.TextXAlignment=Enum.TextXAlignment.Left; title.Font=Enum.Font.GothamBlack; title.TextSize=15; title.TextColor3=GHOST.Bone; title.Parent=topBar
-
-    local floatBtn=Instance.new("ImageButton"); floatBtn.Size=UDim2.fromOffset(55,55); floatBtn.Position=UDim2.new(0,20,0.5,-27.5); floatBtn.BackgroundColor3=GHOST.Cyan; floatBtn.Image=FLOATING_IMAGE; floatBtn.Parent=gui; floatBtn.Visible=false
-    Instance.new("UICorner",floatBtn).CornerRadius=UDim.new(1,0)
-    local fStroke=Instance.new("UIStroke",floatBtn); fStroke.Color=GHOST.Cyan; fStroke.Thickness=2
-
-    local close=Instance.new("TextButton"); close.Size=UDim2.fromOffset(30,30); close.Position=UDim2.new(1,-40,0,17.5); close.BackgroundTransparency=1; close.Text="X"; close.TextColor3=GHOST.Bone; close.Font=Enum.Font.GothamBold; close.TextSize=15; close.Parent=topBar
-    close.MouseEnter:Connect(function() TweenService:Create(close,TweenInfo.new(0.2),{TextColor3=GHOST.Blood}):Play() end)
-    close.MouseLeave:Connect(function() TweenService:Create(close,TweenInfo.new(0.2),{TextColor3=GHOST.Bone}):Play() end)
-    close.MouseButton1Click:Connect(function() main.Visible=false; floatBtn.Visible=true end)
-    floatBtn.MouseButton1Click:Connect(function() main.Visible=true; floatBtn.Visible=false end)
-
-    -- Sidebar
-    local side=Instance.new("Frame"); side.Size=UDim2.new(0,140,1,-65); side.Position=UDim2.new(0,0,0,65); side.BackgroundColor3=GHOST.Void; side.Parent=main
-    Instance.new("UICorner",side).CornerRadius=UDim.new(0,12)
-    local content=Instance.new("Frame"); content.Size=UDim2.new(1,-140,1,-65); content.Position=UDim2.fromOffset(140,65); content.BackgroundTransparency=1; content.Parent=main
-
-    local pageMain=Instance.new("Frame"); pageMain.Size=UDim2.fromScale(1,1); pageMain.BackgroundTransparency=1; pageMain.Parent=content
-    local pageAnomalies=Instance.new("Frame"); pageAnomalies.Size=UDim2.fromScale(1,1); pageAnomalies.BackgroundTransparency=1; pageAnomalies.Visible=false; pageAnomalies.Parent=content
-    local pageMisc=Instance.new("Frame"); pageMisc.Size=UDim2.fromScale(1,1); pageMisc.BackgroundTransparency=1; pageMisc.Visible=false; pageMisc.Parent=content
-
-    local function switchPage(p)
-        pageMain.Visible=p=="main"; pageAnomalies.Visible=p=="anomalies"; pageMisc.Visible=p=="misc"
-    end
-    
-    local navBtns = {}
-    local function navBtn(txt, y, cb)
-        local b=Instance.new("TextButton"); b.Size=UDim2.new(1,-20,0,40); b.Position=UDim2.fromOffset(10,y); b.BackgroundColor3=GHOST.Void; b.Text=txt; b.TextColor3=GHOST.CyanDim; b.Font=Enum.Font.GothamBlack; b.TextSize=12; b.Parent=side; b.AutoButtonColor=false
-        Instance.new("UICorner",b).CornerRadius=UDim.new(0,8)
-        local s=Instance.new("UIStroke",b); s.Color=GHOST.CyanDim; s.Thickness=1; s.Transparency=1
-        b.MouseEnter:Connect(function() if b.TextColor3==GHOST.CyanDim then TweenService:Create(b,TweenInfo.new(0.2),{BackgroundColor3=GHOST.Glass}):Play() end end)
-        b.MouseLeave:Connect(function() if b.TextColor3==GHOST.CyanDim then TweenService:Create(b,TweenInfo.new(0.2),{BackgroundColor3=GHOST.Void}):Play() end end)
-        b.MouseButton1Click:Connect(function()
-            for _, btn in ipairs(navBtns) do
-                btn.BackgroundColor3=GHOST.Void; btn.TextColor3=GHOST.CyanDim
-                local st = btn:FindFirstChildOfClass("UIStroke"); if st then st.Transparency = 1 end
-            end
-            b.BackgroundColor3=GHOST.Glass; b.TextColor3=GHOST.Cyan
-            s.Transparency = 0
-            cb()
-        end)
-        table.insert(navBtns, b)
-        return b
-    end
-    local mb = navBtn("MAIN", 10, function() switchPage("main") end)
-    mb.BackgroundColor3=GHOST.Glass; mb.TextColor3=GHOST.Cyan; mb:FindFirstChildOfClass("UIStroke").Transparency = 0
-    navBtn("ANOMALIES", 60, function() switchPage("anomalies") end)
-    navBtn("MISC", 110, function() switchPage("misc") end)
-
-    -- Modern Toggle
-    local function makeToggle(name, y, getter, setter, parent)
-        local row=Instance.new("Frame"); row.Size=UDim2.new(1,-20,0,45); row.Position=UDim2.fromOffset(10,y); row.BackgroundColor3=GHOST.Glass; row.Parent=parent
-        Instance.new("UICorner",row).CornerRadius=UDim.new(0,8)
-        local s=Instance.new("UIStroke",row); s.Color=GHOST.CyanDim; s.Thickness=1; s.Transparency=0.7
-        
-        local lbl=Instance.new("TextLabel"); lbl.Size=UDim2.new(1,-60,1,0); lbl.Position=UDim2.fromOffset(15,0); lbl.BackgroundTransparency=1; lbl.Text=name; lbl.TextColor3=GHOST.Bone; lbl.Font=Enum.Font.GothamBold; lbl.TextSize=13; lbl.TextXAlignment=Enum.TextXAlignment.Left; lbl.Parent=row
-        
-        local bg=Instance.new("Frame"); bg.Size=UDim2.fromOffset(44,22); bg.Position=UDim2.new(1,-54,0.5,-11); bg.BackgroundColor3=getter() and GHOST.Signal or GHOST.ToggleOff; bg.Parent=row
-        Instance.new("UICorner",bg).CornerRadius=UDim.new(1,0)
-        
-        local knob=Instance.new("Frame"); knob.Size=UDim2.fromOffset(18,18); knob.Position=getter() and UDim2.new(1,-20,0.5,-9) or UDim2.new(0,2,0.5,-9); knob.BackgroundColor3=GHOST.Bone; knob.Parent=bg
-        Instance.new("UICorner",knob).CornerRadius=UDim.new(1,0)
-        
-        local btn=Instance.new("TextButton"); btn.Size=UDim2.new(1,0,1,0); btn.BackgroundTransparency=1; btn.Text=""; btn.Parent=row
-        btn.MouseButton1Click:Connect(function()
-            setter(not getter())
-            TweenService:Create(bg,TweenInfo.new(0.2),{BackgroundColor3=getter() and GHOST.Signal or GHOST.ToggleOff}):Play()
-            TweenService:Create(knob,TweenInfo.new(0.2),{Position=getter() and UDim2.new(1,-20,0.5,-9) or UDim2.new(0,2,0.5,-9)}):Play()
-        end)
-    end
-
-    makeToggle("Auto-Scan", 10, function() return state.autoScan end, function(v) state.autoScan=v end, pageMain)
-    makeToggle("ESP (Strict Visual)", 65, function() return state.esp end, function(v) state.esp=v end, pageMain)
-
-    local statusLbl=Instance.new("TextLabel"); statusLbl.Size=UDim2.new(1,-20,0,30); statusLbl.Position=UDim2.fromOffset(10,120); statusLbl.BackgroundTransparency=1; statusLbl.Text="Flagged: 0  |  Scans: 0"; statusLbl.TextColor3=GHOST.CyanDim; statusLbl.Font=Enum.Font.Code; statusLbl.TextSize=12; statusLbl.TextXAlignment=Enum.TextXAlignment.Left; statusLbl.Parent=pageMain
-    RunService.Heartbeat:Connect(function()
-        if not pageMain.Visible then return end
-        local n=0; for _ in pairs(current) do n=n+1 end
-        local uses = scanUses()
-        statusLbl.Text = "Flagged: "..n.."   Scan uses: "..(uses==99 and "FREE" or tostring(uses))
-    end)
-
-    -- Anomalies Scroller
-    local scroller=Instance.new("ScrollingFrame"); scroller.Size=UDim2.new(1,-20,1,-20); scroller.Position=UDim2.fromOffset(10,10); scroller.BackgroundColor3=GHOST.Glass; scroller.BorderSizePixel=0; scroller.CanvasSize=UDim2.fromOffset(0,#ANOMALY_LIST*30); scroller.ScrollBarThickness=3; scroller.ScrollBarImageColor3=GHOST.Cyan; scroller.Parent=pageAnomalies
-    Instance.new("UICorner",scroller).CornerRadius=UDim.new(0,8)
-    local scrollerStroke = Instance.new("UIStroke", scroller); scrollerStroke.Color = GHOST.CyanDim; scrollerStroke.Transparency = 0.5
-    for i, anom in ipairs(ANOMALY_LIST) do
-        local f=Instance.new("Frame"); f.Size=UDim2.new(1,0,0,30); f.Position=UDim2.fromOffset(0,(i-1)*30); f.BackgroundTransparency=1; f.Parent=scroller
-        local t=Instance.new("TextLabel"); t.Size=UDim2.fromScale(1,1); t.BackgroundTransparency=1; t.Text="• "..anom.Name.." — "..anom.Clue; t.TextColor3=GHOST.Bone; t.Font=Enum.Font.Gotham; t.TextSize=11; t.TextXAlignment=Enum.TextXAlignment.Left; t.TextTruncate=Enum.TextTruncate.AtEnd; t.Parent=f
-    end
-
-    makeToggle("FPS Boost", 10, function() return state.fpsBoost end, function(v)
-        state.fpsBoost=v
-        if v then
-            Lighting.GlobalShadows=false; Lighting.FogEnd=100000
-            for _, obj in ipairs(workspace:GetDescendants()) do
-                if obj:IsA("ParticleEmitter") or obj:IsA("Smoke") or obj:IsA("Fire") then obj.Enabled=false end
-            end
-        end
-    end, pageMisc)
-    makeToggle("Anti-Kick", 65, function() return state.antiKick end, function(v)
-        state.antiKick=v
-        if v then LocalPlayer.Kick=function() end end
-    end, pageMisc)
-
-    -- Drag
-    local dragging, dragInput, dragStart, startPos
-    topBar.InputBegan:Connect(function(input)
-        if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
-            dragging=true; dragStart=input.Position; startPos=main.Position
-            input.Changed:Connect(function() if input.UserInputState==Enum.UserInputState.End then dragging=false end end)
-        end
-    end)
-    topBar.InputChanged:Connect(function(input)
-        if input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch then dragInput=input end
-    end)
-    track(UserInputService.InputChanged:Connect(function(input)
-        if input==dragInput and dragging then
-            local delta=input.Position-dragStart
-            main.Position=UDim2.new(startPos.X.Scale,startPos.X.Offset+delta.X,startPos.Y.Scale,startPos.Y.Offset+delta.Y)
-        end
-    end))
-
-    track(UserInputService.InputBegan:Connect(function(inp, gpe)
-        if gpe then return end
-        if inp.KeyCode==Enum.KeyCode.RightBracket then main.Visible=not main.Visible; floatBtn.Visible=not main.Visible end
-    end))
-
-    espFolder=Instance.new("Folder"); espFolder.Name="FTA_ESP"; espFolder.Parent=pg
-
-    local function checkGameState()
-        if LocalPlayer:GetAttribute("InRun")==true then main.Visible=true
-        else main.Visible=false; pcall(StarterGui.SetCore,StarterGui,"SendNotification",{Title="Wait",Text="Start a run first.",Duration=3}) end
-    end
-    checkGameState()
-    track(LocalPlayer:GetAttributeChangedSignal("InRun"):Connect(checkGameState))
-end
-
--- ════════════════════════════════════════════════════════════
--- GHOST-FREQUENCY KEY UI
--- ════════════════════════════════════════════════════════════
-local function buildKeyUI()
-    local pg = LocalPlayer:WaitForChild("PlayerGui")
-    local old = pg:FindFirstChild("UndocallsKey"); if old then old:Destroy() end
-
-    if ENV.__UNDOCALLS_KEY_KILL then pcall(ENV.__UNDOCALLS_KEY_KILL) end
-    local killSwitch = false
-    ENV.__UNDOCALLS_KEY_KILL = function() killSwitch = true end
-
-    local keyGui = Instance.new("ScreenGui")
-    keyGui.Name = "UndocallsKey"
-    keyGui.ResetOnSpawn = false
-    keyGui.DisplayOrder = 999999
-    keyGui.IgnoreGuiInset = true
-    keyGui.Parent = pg
-
-    local veil = Instance.new("Frame")
-    veil.Size = UDim2.fromScale(1,1); veil.BackgroundColor3 = Color3.new(0,0,0); veil.BackgroundTransparency = 1; veil.BorderSizePixel = 0; veil.Parent = keyGui
-    TweenService:Create(veil, TweenInfo.new(0.5), { BackgroundTransparency = 0.35 }):Play()
-
-    local grid = Instance.new("Frame")
-    grid.Size = UDim2.fromScale(1,1); grid.BackgroundTransparency = 1; grid.ClipsDescendants = true; grid.Parent = keyGui
-    for i = 1, 18 do
-        local line = Instance.new("Frame"); line.Size = UDim2.new(1, 0, 0, 1); line.Position = UDim2.new(0, 0, i / 18, 0)
-        line.BackgroundColor3 = GHOST.Cyan; line.BackgroundTransparency = 0.9; line.BorderSizePixel = 0; line.Parent = grid
-    end
-    task.spawn(function()
-        while not killSwitch and keyGui.Parent do
-            RunService.RenderStepped:Wait()
-            for _, c in ipairs(grid:GetChildren()) do
-                if c:IsA("Frame") then
-                    local p = c.Position.Y.Scale + 0.0008
-                    if p > 1 then p = 0 end
-                    c.Position = UDim2.new(0, 0, p, 0)
-                end
-            end
-        end
-    end)
-
-    local card = Instance.new("Frame")
-    card.Size = UDim2.fromOffset(480, 300); card.Position = UDim2.new(0.5, -240, 0.5, -150); card.BackgroundColor3 = GHOST.Abyss; card.BackgroundTransparency = 1; card.BorderSizePixel = 0; card.ClipsDescendants = false; card.Parent = keyGui
-    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 18)
-    card.Size = UDim2.fromOffset(0, 0)
-    TweenService:Create(card, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(480, 300), BackgroundTransparency = 0 }):Play()
-
-    local glowHolder = Instance.new("Frame")
-    glowHolder.Size = UDim2.new(1, 20, 1, 20); glowHolder.Position = UDim2.fromOffset(-10, -10); glowHolder.BackgroundTransparency = 1; glowHolder.ZIndex = 0; glowHolder.Parent = card
-    Instance.new("UICorner", glowHolder).CornerRadius = UDim.new(0, 24)
-    for i = 1, 3 do
-        local g = Instance.new("UIStroke"); g.Color = i % 2 == 0 and GHOST.Cyan or GHOST.Violet; g.Thickness = 6 + i * 4; g.Transparency = 0.85 + i * 0.03; g.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; g.Parent = glowHolder
-    end
-
-    local clip = Instance.new("Frame")
-    clip.Size = UDim2.fromScale(1,1); clip.BackgroundTransparency = 1; clip.ClipsDescendants = true; clip.Parent = card
-    Instance.new("UICorner", clip).CornerRadius = UDim.new(0, 18)
-
-    task.spawn(function()
-        while not killSwitch and keyGui.Parent do
-            local p = Instance.new("Frame"); local sz = math.random(2, 3)
-            p.Size = UDim2.fromOffset(sz, sz); p.Position = UDim2.new(math.random(), 0, 1, 0)
-            p.BackgroundColor3 = math.random() < 0.5 and GHOST.Cyan or GHOST.Violet; p.BackgroundTransparency = 0.15; p.BorderSizePixel = 0; p.Parent = clip
-            Instance.new("UICorner", p).CornerRadius = UDim.new(1,0)
-            local dur = math.random(20, 40) / 10
-            TweenService:Create(p, TweenInfo.new(dur, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { Position = UDim2.new(p.Position.X.Scale, 0, -0.1, 0), BackgroundTransparency = 1 }):Play()
-            task.delay(dur + 0.2, function() if p and p.Parent then p:Destroy() end end)
-            task.wait(math.random() * 0.35)
-        end
-    end)
-
-    task.spawn(function()
-        while not killSwitch and keyGui.Parent do
-            local shine = Instance.new("Frame"); shine.Size = UDim2.fromOffset(60, 500); shine.Position = UDim2.new(0, -80, 0, -80); shine.Rotation = 22; shine.BackgroundColor3 = GHOST.Cyan; shine.BackgroundTransparency = 0.88; shine.BorderSizePixel = 0; shine.Parent = clip
-            TweenService:Create(shine, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { Position = UDim2.new(1, 80, 0, -80) }):Play()
-            task.wait(1.6); if shine.Parent then shine:Destroy() end; task.wait(math.random(3, 6))
-        end
-    end)
-
-    local hexLbl = Instance.new("TextLabel")
-    hexLbl.Size = UDim2.new(1, -40, 0, 12); hexLbl.Position = UDim2.new(0, 20, 1, -14); hexLbl.BackgroundTransparency = 1; hexLbl.Font = Enum.Font.Code; hexLbl.TextSize = 9; hexLbl.TextColor3 = GHOST.CyanDim; hexLbl.TextXAlignment = Enum.TextXAlignment.Left; hexLbl.Text = ""; hexLbl.Parent = clip
-    task.spawn(function()
-        local chars = "0123456789ABCDEF"
-        while not killSwitch and keyGui.Parent do
-            local s = ""; for _ = 1, 48 do local idx = math.random(1, #chars); s = s .. chars:sub(idx, idx) end
-            hexLbl.Text = s; hexLbl.TextColor3 = math.random() < 0.1 and GHOST.Violet or GHOST.CyanDim; task.wait(0.12)
-        end
-    end)
-
-    local ringHolder = Instance.new("Frame")
-    ringHolder.Size = UDim2.new(1, 30, 1, 30); ringHolder.Position = UDim2.fromOffset(-15, -15); ringHolder.BackgroundTransparency = 1; ringHolder.Parent = card
-    Instance.new("UICorner", ringHolder).CornerRadius = UDim.new(0, 22)
-
-    local rings = {}
-    local ringColors = { GHOST.Cyan, GHOST.Violet, GHOST.Signal, GHOST.Blood }
-    for i = 1, 4 do
-        local glow = Instance.new("UIStroke"); glow.Color = ringColors[i]; glow.Thickness = 8; glow.Transparency = 0.85; glow.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; glow.Parent = ringHolder
-        local s = Instance.new("UIStroke"); s.Color = ringColors[i]; s.Thickness = 2; s.Transparency = 0.4 + (i * 0.1); s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; s.Parent = ringHolder
-        local grad = Instance.new("UIGradient"); grad.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0.0, ringColors[i]), ColorSequenceKeypoint.new(0.4, Color3.new(1,1,1)), ColorSequenceKeypoint.new(0.6, ringColors[i]), ColorSequenceKeypoint.new(1.0, ringColors[i]) })
-        grad.Rotation = 0; grad.Parent = s
-        rings[i] = { stroke = s, glow = glow, grad = grad, baseThick = 2, phase = i * 0.7 }
-    end
-
-    task.spawn(function()
-        local t = 0
-        while not killSwitch and keyGui.Parent do
-            local dt = RunService.Heartbeat:Wait(); t = t + dt
-            for i, r in ipairs(rings) do
-                r.grad.Rotation = (t * 90 + i * 90) % 360
-                local pulse = 0.5 + 0.5 * math.sin(t * 2.5 + r.phase)
-                r.stroke.Thickness = r.baseThick + pulse * 1.6; r.stroke.Transparency = 0.55 - pulse * 0.35
-                r.glow.Thickness = 6 + pulse * 6; r.glow.Transparency = 0.92 - pulse * 0.12
-            end
-        end
-    end)
-
-    local function notch(xP, yP, rx, ry)
-        local n = Instance.new("Frame"); n.Size = UDim2.fromOffset(20, 2); n.Position = UDim2.new(xP, 0, yP, 0); n.AnchorPoint = Vector2.new(rx, ry); n.BackgroundColor3 = GHOST.Cyan; n.BorderSizePixel = 0; n.ZIndex = 5; n.Parent = card
-        Instance.new("UICorner", n).CornerRadius = UDim.new(1,0)
-        TweenService:Create(n, TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { BackgroundColor3 = GHOST.Violet, Size = UDim2.fromOffset(34, 2) }):Play()
-    end
-    notch(0, 0, 0, 0); notch(1, 0, 1, 0); notch(0, 1, 0, 1); notch(1, 1, 1, 1)
-
-    local header = Instance.new("Frame")
-    header.Size = UDim2.new(1, -40, 0, 74); header.Position = UDim2.fromOffset(20, 20); header.BackgroundColor3 = GHOST.Glass; header.BackgroundTransparency = 0.15; header.BorderSizePixel = 0; header.ZIndex = 2; header.Parent = clip
-    Instance.new("UICorner", header).CornerRadius = UDim.new(0, 12)
-    local headStroke = Instance.new("UIStroke"); headStroke.Color = GHOST.CyanDim; headStroke.Thickness = 1; headStroke.Transparency = 0.3; headStroke.Parent = header
-
-    local sigil = Instance.new("ImageLabel")
-    sigil.Size = UDim2.fromOffset(46, 46); sigil.Position = UDim2.fromOffset(14, 14); sigil.BackgroundTransparency = 1; sigil.Image = HEADER_IMAGE; sigil.ImageColor3 = GHOST.Cyan; sigil.ZIndex = 3; sigil.Parent = header
-    Instance.new("UICorner", sigil).CornerRadius = UDim.new(1,0)
-    TweenService:Create(sigil, TweenInfo.new(2.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { ImageColor3 = GHOST.Violet }):Play()
-
-    local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1, -80, 0, 22); title.Position = UDim2.fromOffset(70, 14); title.BackgroundTransparency = 1; title.Text = "GHOST // FREQUENCY"; title.Font = Enum.Font.GothamBlack; title.TextSize = 16; title.TextColor3 = GHOST.Bone; title.TextXAlignment = Enum.TextXAlignment.Left; title.ZIndex = 3; title.Parent = header
-
-    local subtitle = Instance.new("TextLabel")
-    subtitle.Size = UDim2.new(1, -80, 0, 16); subtitle.Position = UDim2.fromOffset(70, 38); subtitle.BackgroundTransparency = 1; subtitle.Text = "UNDOCALLS · ACCESS TERMINAL v6"; subtitle.Font = Enum.Font.Code; subtitle.TextSize = 11; subtitle.TextColor3 = GHOST.CyanDim; subtitle.TextXAlignment = Enum.TextXAlignment.Left; subtitle.ZIndex = 3; subtitle.Parent = header
-
-    local led = Instance.new("Frame")
-    led.Size = UDim2.fromOffset(10, 10); led.Position = UDim2.new(1, -26, 0, 16); led.BackgroundColor3 = GHOST.Blood; led.BorderSizePixel = 0; led.ZIndex = 3; led.Parent = header
-    Instance.new("UICorner", led).CornerRadius = UDim.new(1,0)
-    task.spawn(function()
-        while not killSwitch and keyGui.Parent do
-            local a = 0.4 + 0.6 * (0.5 + 0.5 * math.sin(os.clock() * 5)); led.BackgroundTransparency = 1 - a; RunService.Heartbeat:Wait()
-        end
-    end)
-
-    local ledTxt = Instance.new("TextLabel")
-    ledTxt.Size = UDim2.fromOffset(80, 12); ledTxt.Position = UDim2.new(1, -110, 0, 14); ledTxt.BackgroundTransparency = 1; ledTxt.Text = "SIGNAL: LOST"; ledTxt.Font = Enum.Font.Code; ledTxt.TextSize = 10; ledTxt.TextColor3 = GHOST.Blood; ledTxt.TextXAlignment = Enum.TextXAlignment.Right; ledTxt.ZIndex = 3; ledTxt.Parent = header
-
-    local accessLbl = Instance.new("TextLabel")
-    accessLbl.Size = UDim2.new(1, -40, 0, 14); accessLbl.Position = UDim2.fromOffset(20, 100); accessLbl.BackgroundTransparency = 1; accessLbl.Text = "ACCESS CODE"; accessLbl.Font = Enum.Font.Code; accessLbl.TextSize = 10; accessLbl.TextColor3 = GHOST.CyanDim; accessLbl.TextXAlignment = Enum.TextXAlignment.Left; accessLbl.ZIndex = 3; accessLbl.Parent = clip
-    task.spawn(function()
-        local dots = { "", ".", "..", "..." }; local i = 1
-        while not killSwitch and keyGui.Parent do accessLbl.Text = "ACCESS CODE" .. dots[i]; i = (i % #dots) + 1; task.wait(0.4) end
-    end)
-
-    local chamber = Instance.new("Frame")
-    chamber.Size = UDim2.new(1, -40, 0, 60); chamber.Position = UDim2.fromOffset(20, 116); chamber.BackgroundColor3 = GHOST.Void; chamber.BackgroundTransparency = 0.1; chamber.BorderSizePixel = 0; chamber.ClipsDescendants = true; chamber.ZIndex = 3; chamber.Parent = clip
-    Instance.new("UICorner", chamber).CornerRadius = UDim.new(0, 10)
-    local chamberStroke = Instance.new("UIStroke"); chamberStroke.Color = GHOST.CyanDim; chamberStroke.Thickness = 1; chamberStroke.Transparency = 0.5; chamberStroke.Parent = chamber
-
-    local scan = Instance.new("Frame")
-    scan.Size = UDim2.new(0, 90, 1, -6); scan.Position = UDim2.new(0, -90, 0, 3); scan.BackgroundColor3 = GHOST.Cyan; scan.BackgroundTransparency = 0.75; scan.BorderSizePixel = 0; scan.ZIndex = 4; scan.Parent = chamber
-    Instance.new("UICorner", scan).CornerRadius = UDim.new(0, 8)
-    task.spawn(function()
-        while not killSwitch and keyGui.Parent do
-            TweenService:Create(scan, TweenInfo.new(2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { Position = UDim2.new(1, 90, 0, 3) }):Play()
-            task.wait(2.4); if scan.Parent then scan.Position = UDim2.new(0, -90, 0, 3) end
-        end
-    end)
-
-    local prefix = Instance.new("TextLabel")
-    prefix.Size = UDim2.new(0, 60, 1, 0); prefix.BackgroundTransparency = 1; prefix.Text = "KEY ▸"; prefix.Font = Enum.Font.Code; prefix.TextSize = 16; prefix.TextColor3 = GHOST.Cyan; prefix.TextXAlignment = Enum.TextXAlignment.Left; prefix.ZIndex = 5; prefix.Parent = chamber; prefix.Position = UDim2.fromOffset(14, 0)
-
-    local kbox = Instance.new("TextBox")
-    kbox.Size = UDim2.new(1, -80, 1, 0); kbox.Position = UDim2.fromOffset(76, 0); kbox.BackgroundTransparency = 1; kbox.Text = ""; kbox.PlaceholderText = "ENTER ACCESS CODE…"; kbox.PlaceholderColor3 = GHOST.CyanDim; kbox.TextColor3 = GHOST.Signal; kbox.Font = Enum.Font.Code; kbox.TextSize = 17; kbox.TextXAlignment = Enum.TextXAlignment.Left; kbox.ClearTextOnFocus = false; kbox.ZIndex = 5; kbox.Parent = chamber
-
-    local btnRow = Instance.new("Frame")
-    btnRow.Size = UDim2.new(1, -40, 0, 46); btnRow.Position = UDim2.fromOffset(20, 190); btnRow.BackgroundTransparency = 1; btnRow.ZIndex = 3; btnRow.Parent = clip
-
-    local function makeGhostButton(parent, text, accent, xPos, width, onClick)
-        local b = Instance.new("TextButton")
-        b.Size = UDim2.new(width, -10, 1, 0); b.Position = UDim2.new(xPos, 0, 0, 0); b.BackgroundColor3 = GHOST.Glass; b.BackgroundTransparency = 0.15; b.BorderSizePixel = 0; b.Text = ""; b.AutoButtonColor = false; b.ZIndex = 4; b.Parent = parent
-        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 10)
-        local s = Instance.new("UIStroke"); s.Color = accent; s.Thickness = 1.5; s.Transparency = 0.2; s.Parent = b
-        local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.fromScale(1,1); lbl.BackgroundTransparency = 1; lbl.Text = text; lbl.Font = Enum.Font.GothamBlack; lbl.TextSize = 13; lbl.TextColor3 = accent; lbl.ZIndex = 5; lbl.Parent = b
-        b.MouseEnter:Connect(function() TweenService:Create(b, TweenInfo.new(0.18), { BackgroundTransparency = 0 }):Play(); TweenService:Create(s, TweenInfo.new(0.18), { Transparency = 0, Thickness = 2 }):Play(); TweenService:Create(lbl, TweenInfo.new(0.18), { TextColor3 = Color3.new(1,1,1) }):Play() end)
-        b.MouseLeave:Connect(function() TweenService:Create(b, TweenInfo.new(0.18), { BackgroundTransparency = 0.15 }):Play(); TweenService:Create(s, TweenInfo.new(0.18), { Transparency = 0.2, Thickness = 1.5 }):Play(); TweenService:Create(lbl, TweenInfo.new(0.18), { TextColor3 = accent }):Play() end)
-        if onClick then b.MouseButton1Click:Connect(onClick) end
-        return b, lbl
-    end
-
-    local function openDiscord()
-        local opened = false
-        pcall(function() if openurl then openurl(DISCORD_LINK); opened = true end end)
-        if not opened then pcall(function() if syn and syn.request then syn.request({ Url = DISCORD_LINK, Method = "GET" }); opened = true elseif request then request({ Url = DISCORD_LINK, Method = "GET" }); opened = true elseif http and http.request then http.request({ Url = DISCORD_LINK, Method = "GET" }); opened = true end end) end
-        pcall(function() if setclipboard then setclipboard(DISCORD_LINK) end end)
-        pcall(StarterGui.SetCore, StarterGui, "SendNotification", { Title = opened and "Opening Discord" or "Discord Copied", Text = opened and "If the browser didn't open, paste from clipboard." or "Paste the link in your browser to get a key.", Duration = 6 })
-    end
-
-    makeGhostButton(btnRow, "◇  GET KEY", GHOST.Violet, 0, 0.5, openDiscord)
-    local enterBtn, enterLbl = makeGhostButton(btnRow, "⟢  ENTER", GHOST.Signal, 0.5, 0.5, nil)
-
-    local busy = false
-    local function completeUnlock()
-        if state.unlocked then return end
-        state.unlocked = true
-        pcall(function() if writefile then writefile(KEY_FILE, VALID_KEY) end end)
-        if keyGui and keyGui.Parent then keyGui:Destroy() end
-        pcall(StarterGui.SetCore, StarterGui, "SendNotification", { Title = "✓ ACCESS GRANTED", Text = "Welcome to Undocalls.", Duration = 3 })
-        pcall(buildMainUI)
-    end
-
-    local function attemptFail()
-        local ox = card.Position
-        for _ = 1, 6 do if not card.Parent then break end; card.Position = ox + UDim2.fromOffset(math.random(-6,6), math.random(-3,3)); task.wait(0.03) end
-        if card.Parent then card.Position = ox end
-        pcall(function() TweenService:Create(chamberStroke, TweenInfo.new(0.15), { Color = GHOST.Blood, Transparency = 0 }):Play() end)
-        task.delay(0.4, function() if chamberStroke and chamberStroke.Parent then TweenService:Create(chamberStroke, TweenInfo.new(0.4), { Color = GHOST.CyanDim, Transparency = 0.5 }):Play() end end)
-        pcall(StarterGui.SetCore, StarterGui, "SendNotification", { Title = "✗ SIGNAL REJECTED", Text = "Invalid code. Join Discord.", Duration = 4 })
-        if kbox and kbox.Parent then kbox.Text = "" end
-        if enterLbl and enterLbl.Parent then enterLbl.Text = "⟢  ENTER"; enterLbl.TextColor3 = GHOST.Signal end
         busy = false
     end
+end
 
-    local function attemptOk()
-        pcall(function() TweenService:Create(chamberStroke, TweenInfo.new(0.2), { Color = GHOST.Signal, Transparency = 0, Thickness = 3 }):Play() end)
-        for _, r in ipairs(rings) do pcall(function() TweenService:Create(r.stroke, TweenInfo.new(0.3), { Color = GHOST.Signal, Transparency = 0 }):Play(); TweenService:Create(r.glow, TweenInfo.new(0.3), { Color = GHOST.Signal, Transparency = 0.6 }):Play() end) end
-        if ledTxt and ledTxt.Parent then ledTxt.Text = "SIGNAL: LOCKED"; pcall(function() TweenService:Create(ledTxt, TweenInfo.new(0.2), { TextColor3 = GHOST.Signal }):Play() end) end
-        if led and led.Parent then pcall(function() TweenService:Create(led, TweenInfo.new(0.2), { BackgroundColor3 = GHOST.Signal }):Play() end) end
-        task.delay(2, function() if not state.unlocked then completeUnlock() end end)
-        task.wait(0.35)
-        if card and card.Parent then pcall(function() TweenService:Create(card, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1 }):Play() end) end
-        if veil and veil.Parent then pcall(function() TweenService:Create(veil, TweenInfo.new(0.45), { BackgroundTransparency = 1 }):Play() end) end
-        task.wait(0.5)
-        completeUnlock()
+-- Enter → reveals input, then verifies
+local inputOpen = false
+enterBtn.Hit.MouseButton1Click:Connect(function()
+    if not inputOpen then
+        inputOpen = true
+        slot.Visible = true
+        tw(slot, 0.4, { GroupTransparency = 0, Position = UDim2.fromOffset(22, SLOT_Y) })
+        enterBtn.Label.Text = "VERIFY"
+        setStatus("ENTER YOUR KEY", CYAN)
+        task.delay(0.25, function() if alive then box:CaptureFocus() end end)
+    else
+        submit()
     end
-
-    local function submit()
-        if busy or state.unlocked then return end
-        busy = true
-        task.spawn(function()
-            if kbox and kbox.Parent and kbox.Text == VALID_KEY then
-                if enterLbl and enterLbl.Parent then enterLbl.Text = "◈  DECRYPTING…"; enterLbl.TextColor3 = Color3.new(1,1,1) end
-                task.wait(0.6); attemptOk()
-            else attemptFail() end
-        end)
-    end
-
-    enterBtn.MouseButton1Click:Connect(submit)
-    kbox.FocusLost:Connect(function(enter) if enter and kbox and kbox.Text ~= "" then submit() end end)
-
-    local footLbl = Instance.new("TextLabel")
-    footLbl.Size = UDim2.new(1, -40, 0, 18); footLbl.Position = UDim2.new(0, 20, 1, -36); footLbl.BackgroundTransparency = 1; footLbl.Text = "░▒▓  SECURE TERMINAL  //  BUILD 24.12  ▓▒░"; footLbl.Font = Enum.Font.Code; footLbl.TextSize = 10; footLbl.TextColor3 = GHOST.CyanDim; footLbl.TextXAlignment = Enum.TextXAlignment.Center; footLbl.ZIndex = 3; footLbl.Parent = clip
-    task.spawn(function()
-        while not killSwitch and keyGui.Parent do
-            task.wait(math.random(3, 8)); local orig = footLbl.Text; footLbl.Text = "█▓▒  " .. string.rep("▒", math.random(3, 6)) .. "  ▒▓█"; footLbl.TextColor3 = GHOST.Violet; task.wait(0.06)
-            if footLbl.Parent then footLbl.Text = orig; footLbl.TextColor3 = GHOST.CyanDim end
-        end
-    end)
-end
-
--- ════════════════════════════════════════════════════════════
--- LIFECYCLE
--- ════════════════════════════════════════════════════════════
-local function onAdded(inst)
-    if inst:IsA("Humanoid") then
-        local m = inst.Parent
-        if m and m:IsA("Model") and m ~= LocalPlayer.Character and not Players:GetPlayerFromCharacter(m) then
-            models[m] = inst
-        end
-    end
-end
-local function onRemoving(inst)
-    if inst:IsA("Humanoid") and inst.Parent then models[inst.Parent]=nil; trackers[inst.Parent]=nil end
-    models[inst]=nil; trackers[inst]=nil
-end
-
-local function unload()
-    state.alive=false
-    if ENV.__UNDOCALLS_KEY_KILL then pcall(ENV.__UNDOCALLS_KEY_KILL) end
-    for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
-    for s, o in pairs(espObjects) do destroyEsp(o); espObjects[s]=nil end
-    if espFolder then pcall(function() espFolder:Destroy() end) end
-    if gui       then pcall(function() gui:Destroy()       end) end
-    local pg=LocalPlayer:FindFirstChild("PlayerGui")
-    if pg then local k=pg:FindFirstChild("UndocallsKey"); if k then k:Destroy() end end
-    if ENV.__FTA_UNLOAD==unload then ENV.__FTA_UNLOAD=nil end
-end
-ENV.__FTA_UNLOAD=unload
-
-if keyVerified then state.unlocked=true; buildMainUI()
-else buildKeyUI() end
-
-task.spawn(function()
-    local runs=Workspace:WaitForChild("Runs",20)
-    if not state.alive or not runs then return end
-    runsFolder=runs
-    track(runs.DescendantAdded:Connect(onAdded))
-    track(runs.DescendantRemoving:Connect(onRemoving))
-    for _, d in ipairs(runs:GetDescendants()) do onAdded(d) end
+end)
+box.FocusLost:Connect(function(enterPressed)
+    if enterPressed then submit() end
 end)
 
-task.spawn(function()
-    local remotes=ReplicatedStorage:WaitForChild("Remotes",15)
-    if not remotes or not state.alive then return end
-    local function hook(name, fn)
-        local r=remotes:WaitForChild(name,10)
-        if r and r:IsA("RemoteEvent") and state.alive then track(r.OnClientEvent:Connect(fn)) end
+---------------------------------------------------------------------
+-- DRAGGING
+---------------------------------------------------------------------
+local dragging, dragStart, startPos = false, nil, nil
+dragZone.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        dragging, dragStart, startPos = true, i.Position, root.Position
     end
-    hook("Hint", function(text, num) end)
-    hook("WagonReset", function() resetRun() end)
-    hook("Scanner", function(kind, result, target)
-        if kind=="Result" and typeof(target)=="Instance" then
-            scanResult[target]=result
-            scanState.active=false; scanState.model=nil; scanBusy=false
-        elseif kind=="Cancel" then
-            scanState.active=false; scanState.model=nil; scanBusy=false
-        end
-    end)
-    scannerRemote=remotes:FindFirstChild("Scanner")
 end)
-
-track(LocalPlayer:GetAttributeChangedSignal("InRun"):Connect(resetRun))
-
-local acc=0
-track(RunService.Heartbeat:Connect(function(dt)
-    if not state.alive or not state.unlocked then return end
-    local now=os.clock()
-    acc=acc+dt
-    if acc>=0.2 then
-        acc=0
-        rebuild(now)
-        syncEsp()
+table.insert(conns, UserInputService.InputChanged:Connect(function(i)
+    if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+        local d = i.Position - dragStart
+        root.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
     end
-    if state.autoScan then tryScan(now) end
 end))
+table.insert(conns, UserInputService.InputEnded:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end))
+
+---------------------------------------------------------------------
+-- ANIMATION LOOP
+---------------------------------------------------------------------
+table.insert(conns, RunService.RenderStepped:Connect(function()
+    local t = os.clock()
+    ledGrad.Rotation = (t * 85) % 360
+    ringGrad.Rotation = (-t * 150) % 360
+    titleGrad.Offset = Vector2.new(math.sin(t * 0.9) * 0.6, 0)
+    if enterBtn.Grad then enterBtn.Grad.Offset = Vector2.new(math.sin(t * 1.3) * 0.35, 0) end
+
+    avatarHolder.Position = UDim2.new(0.5, 0, 0, 14 + math.sin(t * 1.7) * 4)
+    halo.Position = UDim2.new(0.5, 0, 0, 62 + math.sin(t * 1.7) * 4)
+    halo.BackgroundTransparency = 0.86 + math.sin(t * 2.2) * 0.04
+    halo.Size = UDim2.fromOffset(150 + math.sin(t * 2.2) * 8, 150 + math.sin(t * 2.2) * 8)
+    halo.BackgroundColor3 = VIOLET:Lerp(CYAN, (math.sin(t * 0.6) + 1) / 2)
+
+    if not ledOverride then
+        glow.ImageColor3 = CYAN:Lerp(PINK, (math.sin(t * 0.7) + 1) / 2)
+    end
+end))
+
+-- keep scale responsive
+table.insert(conns, Camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+    baseScale = calcScale()
+    if not closing then tw(uiScale, 0.2, { Scale = baseScale }) end
+end))
+
+---------------------------------------------------------------------
+-- INTRO
+---------------------------------------------------------------------
+tw(uiScale, 0.7, { Scale = baseScale }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+tw(main, 0.6, { GroupTransparency = 0 })
+tw(glow, 0.9, { ImageTransparency = 0.55 })                          
