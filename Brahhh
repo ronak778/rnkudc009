@@ -10,7 +10,7 @@
 -- CONFIG  (the 4 things you need to edit)
 ---------------------------------------------------------------------
 local CONFIG = {
-    Key            = "TEST24",                 -- 🔑 the valid key (change it to invalidate all saved logins)
+    Key            = "16c1903e-bc16-470e-9b67-42d897e98b74",                 -- 🔑 the valid key (change it to invalidate all saved logins)
     DiscordInvite  = "https://discord.gg/AUqu8YvHRw",      -- 💬 invite code or full link, e.g. "abc123" or "https://discord.gg/abc123"
     ImageId        = "rbxassetid://78841768689548",    -- 🖼️ your Discord profile picture (uploaded to Roblox)
     Username       = "YOUR_ROBLOX_USERNAME",          -- 👤 shown in the panel (leave "" to use the player's own name)
