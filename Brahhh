@@ -24,7 +24,7 @@ local CONFIG = {
 -- YOUR SCRIPT  (runs after a successful / previously saved verification)
 ---------------------------------------------------------------------
 local function onVerified()
-    loadstring(game:HttpGet("https://raw.githubusercontent.com/undocall/Truman001/refs/heads/main/UD0P"))()
+    loadstring(game:HttpGet("https://raw.githubusercontent.com/exhuastmistri/0818238TTUC/refs/heads/main/HTT01tty837d"))()
 end
 ---------------------------------------------------------------------
 -- SERVICES
