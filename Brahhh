@@ -1,6 +1,6 @@
 --[[
   ╔═══════════════════════════════════════════════════════════╗
-  ║           UNDOCALLS HUB — FINAL EDITION  v4              ║
+  ║           UNDOCALLS HUB — FINAL EDITION  v5              ║
   ║     Full anomaly detection · Scanner · ESP               ║
   ║     Ghost key terminal · Anomaly guide · FPS Boost       ║
   ╚═══════════════════════════════════════════════════════════╝
@@ -208,7 +208,7 @@ local function canScan()
 end
 
 -- ════════════════════════════════════════════════════════════
--- PROP WELD INSPECTOR (baseline + direct upright check)
+-- PROP WELD INSPECTOR
 -- ════════════════════════════════════════════════════════════
 local PROP_NAMES    = { Phone=true, Coffee=true, Pen=true, Notebook=true, Book=true, Paper=true, Bag=true, Watch=true, Sandwich=true, Cup=true }
 local UPRIGHT_PROPS = { Coffee=true, Cup=true }
@@ -244,18 +244,15 @@ local function propWeldFindings(model, now)
     local base = propWeldBaselines[model]
     local out  = {}
 
-    -- Direct upright check (baseline-independent → catches pre-flipped spawn)
     for name, cur in pairs(cw) do
         if UPRIGHT_PROPS[name] and cur.upY and cur.upY < -0.4 then
             out[#out+1] = { reason="PropFlipped:"..name, score=3 }
         end
     end
 
-    -- C0 / C1 baseline diff for the rest
     for name, cur in pairs(cw) do
         local b = base[name]; if not b then continue end
         local flagged = false
-        -- skip baseline check for cups — already covered by upY
         if not UPRIGHT_PROPS[name] then
             if cur.c0y and b.c0y and cur.c0z and b.c0z then
                 if math.abs(cur.c0y - b.c0y) > WELD_FLIP
@@ -275,7 +272,6 @@ local function propWeldFindings(model, now)
         end
     end
 
-    -- Missing props
     for name, b in pairs(base) do
         if b.present and not cw[name] then
             out[#out+1] = { reason="PropMissing:"..name, score=2 }
@@ -383,19 +379,19 @@ local function propAttrFindings(model)
 end
 
 -- ════════════════════════════════════════════════════════════
--- TIER REFINEMENT — reduce false positives
+-- TIER REFINEMENT
 -- ════════════════════════════════════════════════════════════
 local HIGH_CONFIDENCE = {
-    ["Scanner Confirmed"]  = true,
-    ["No Reflection"]      = true,
-    ["Face On Back Of Head"]= true,
-    ["Live Camera Tag"]    = true,
-    ["Head Locked On You"] = true,
-    ["Legs Swapped"]       = true,
-    ["Soul Leaving Body"]  = true,
-    ["Glowing In Dark"]    = true,
+    ["Scanner Confirmed"]     = true,
+    ["No Reflection"]         = true,
+    ["Face On Back Of Head"]  = true,
+    ["Live Camera Tag"]       = true,
+    ["Head Locked On You"]    = true,
+    ["Legs Swapped"]          = true,
+    ["Soul Leaving Body"]     = true,
+    ["Glowing In Dark"]       = true,
     ["Wrong Reflection Pose"] = true,
-    ["Face In Window"]     = true,
+    ["Face In Window"]        = true,
 }
 
 local function refineEntry(e)
@@ -425,7 +421,6 @@ local function rebuild(now)
         if score > e.score then e.score=score end
     end
 
-    -- Tag-based
     for _, inst in ipairs(CollectionService:GetTagged("LiveFeed")) do
         local m = ownerNpcOf(inst); if m then add(m,"Live Camera Tag",3) end
     end
@@ -433,12 +428,10 @@ local function rebuild(now)
         local m = ownerNpcOf(inst); if m then add(m,"Whispering",2) end
     end
 
-    -- Per-model
     for model, hum in pairs(models) do
         if not model.Parent or hum.Parent ~= model then
             models[model]=nil; trackers[model]=nil; baselines[model]=nil
         else
-            -- Skip real players and self
             if Players:GetPlayerFromCharacter(model) or model == LocalPlayer.Character
                or model:GetAttribute("Innocent") == true then
                 models[model]=nil; trackers[model]=nil
@@ -448,7 +441,6 @@ local function rebuild(now)
                 local hrp  = basePart(model,"HumanoidRootPart")
                 local cam  = Workspace.CurrentCamera
 
-                -- Physical
                 local ll = basePart(model,"Left Leg") or basePart(model,"LeftUpperLeg")
                 local rl = basePart(model,"Right Leg") or basePart(model,"RightUpperLeg")
                 if ll and rl and (ll.Transparency>=0.9 or rl.Transparency>=0.9) then add(model,"Legs Invisible",3) end
@@ -462,14 +454,12 @@ local function rebuild(now)
                 local rightArm = basePart(model,"Right Arm") or basePart(model,"RightLowerArm")
                 if rightArm and rightArm.Size.Y > 2.5 then add(model,"Arm Too Long",3) end
 
-                -- Hover
                 local seat = hum.SeatPart
                 if hrp and seat then
                     local dist = hrp.Position.Y - seat.Position.Y
                     if dist > 2.5 then add(model,"Floating Off Seat",3) end
                 end
 
-                -- Known attributes
                 if model:GetAttribute("NoReflection")  then add(model,"No Reflection",3)         end
                 if model:GetAttribute("ReflectLook")   then add(model,"Wrong Reflection Pose",3)  end
                 if model:GetAttribute("ReflectFace")   then add(model,"Face In Window",3)         end
@@ -482,7 +472,6 @@ local function rebuild(now)
                 for _, f in ipairs(propAttrFindings(model)) do add(model, f.reason, f.score) end
                 if scanResult[model]=="Detected" then add(model,"Scanner Confirmed",4) end
 
-                -- Stare with LOS + distance + longer sustain
                 if head and cam then
                     local toCam = cam.CFrame.Position - head.Position
                     local dist  = toCam.Magnitude
@@ -507,7 +496,6 @@ local function rebuild(now)
                     end
                 end
 
-                -- Teleport (raised threshold)
                 if hrp and tr.lastPos then
                     local jump = (hrp.Position - tr.lastPos).Magnitude
                     if jump > 30 then add(model,"Teleported",3) end
@@ -564,7 +552,6 @@ local function rebuild(now)
         end
     end
 
-    -- Refine + prune
     local toRemove = {}
     for subject, e in pairs(snap) do
         refineEntry(e)
@@ -725,7 +712,7 @@ local function syncEsp()
 end
 
 -- ════════════════════════════════════════════════════════════
--- SCANNER (better target pick)
+-- SCANNER
 -- ════════════════════════════════════════════════════════════
 local scanState = { active=false, model=nil, startedAt=0 }
 
@@ -757,7 +744,6 @@ local function tryScan(now)
 
     if scanBusy then return end
 
-    -- Pick target: prefer high score first, then closest
     local best, bestPri = nil, -math.huge
     for model in pairs(models) do
         if not scanTried[model] and not scanResult[model] then
@@ -767,7 +753,7 @@ local function tryScan(now)
                 local ang   = math.acos(math.clamp(delta.Unit:Dot(cam.CFrame.LookVector),-1,1))
                 if delta.Magnitude < 22 and ang < 0.384 then
                     local e  = current[model]; local sc = e and e.score or 0
-                    local pri = sc * 1000 - delta.Magnitude  -- score dominates, distance tiebreaks
+                    local pri = sc * 1000 - delta.Magnitude
                     if pri > bestPri then bestPri = pri; best = model end
                 end
             end
@@ -939,7 +925,7 @@ local function buildMainUI()
 end
 
 -- ════════════════════════════════════════════════════════════
--- GHOST-FREQUENCY KEY UI — v4 (kill-safe, GET KEY opens Discord)
+-- GHOST-FREQUENCY KEY UI — v5 (tween bug fixed, watchdog added)
 -- ════════════════════════════════════════════════════════════
 local function buildKeyUI()
     local pg  = LocalPlayer:WaitForChild("PlayerGui")
@@ -1216,7 +1202,7 @@ local function buildKeyUI()
     subtitle.Size = UDim2.new(1, -80, 0, 16)
     subtitle.Position = UDim2.fromOffset(70, 38)
     subtitle.BackgroundTransparency = 1
-    subtitle.Text = "UNDOCALLS · ACCESS TERMINAL v4"
+    subtitle.Text = "UNDOCALLS · ACCESS TERMINAL v5"
     subtitle.Font = Enum.Font.Code
     subtitle.TextSize = 11
     subtitle.TextColor3 = GHOST.CyanDim
@@ -1410,68 +1396,122 @@ local function buildKeyUI()
 
     local busy = false
 
+    -- safe unlock path — runs in its own thread, uses direct Text assignment
+    local function completeUnlock()
+        if state.unlocked then return end
+        state.unlocked = true
+        pcall(function() if writefile then writefile(KEY_FILE, VALID_KEY) end end)
+        if keyGui and keyGui.Parent then keyGui:Destroy() end
+        pcall(StarterGui.SetCore, StarterGui, "SendNotification",
+            { Title = "✓ ACCESS GRANTED", Text = "Welcome to Undocalls.", Duration = 3 })
+        pcall(buildMainUI)
+    end
+
     local function attemptFail()
         local ox = card.Position
         for _ = 1, 6 do
+            if not card.Parent then break end
             card.Position = ox + UDim2.fromOffset(math.random(-6,6), math.random(-3,3))
             task.wait(0.03)
         end
-        card.Position = ox
-        TweenService:Create(chamberStroke, TweenInfo.new(0.15), { Color = GHOST.Blood, Transparency = 0 }):Play()
+        if card.Parent then card.Position = ox end
+        pcall(function()
+            TweenService:Create(chamberStroke, TweenInfo.new(0.15),
+                { Color = GHOST.Blood, Transparency = 0 }):Play()
+        end)
         task.delay(0.4, function()
-            TweenService:Create(chamberStroke, TweenInfo.new(0.4),
-                { Color = GHOST.CyanDim, Transparency = 0.5 }):Play()
+            if chamberStroke and chamberStroke.Parent then
+                TweenService:Create(chamberStroke, TweenInfo.new(0.4),
+                    { Color = GHOST.CyanDim, Transparency = 0.5 }):Play()
+            end
         end)
         pcall(StarterGui.SetCore, StarterGui, "SendNotification",
             { Title = "✗ SIGNAL REJECTED", Text = "Invalid code. Join Discord.", Duration = 4 })
-        kbox.Text = ""
-        enterLbl.Text = "⟢  ENTER"
-        enterLbl.TextColor3 = GHOST.Signal
+        if kbox and kbox.Parent then kbox.Text = "" end
+        if enterLbl and enterLbl.Parent then
+            enterLbl.Text = "⟢  ENTER"
+            enterLbl.TextColor3 = GHOST.Signal
+        end
         busy = false
     end
 
     local function attemptOk()
-        TweenService:Create(chamberStroke, TweenInfo.new(0.2),
-            { Color = GHOST.Signal, Transparency = 0, Thickness = 3 }):Play()
+        -- NOTE: only tweenable props in the goal tables.
+        -- Text is a string and cannot be tweened — assign directly.
+        pcall(function()
+            TweenService:Create(chamberStroke, TweenInfo.new(0.2),
+                { Color = GHOST.Signal, Transparency = 0, Thickness = 3 }):Play()
+        end)
         for _, r in ipairs(rings) do
-            TweenService:Create(r.stroke, TweenInfo.new(0.3),
-                { Color = GHOST.Signal, Transparency = 0 }):Play()
-            TweenService:Create(r.glow, TweenInfo.new(0.3),
-                { Color = GHOST.Signal, Transparency = 0.6 }):Play()
+            pcall(function()
+                TweenService:Create(r.stroke, TweenInfo.new(0.3),
+                    { Color = GHOST.Signal, Transparency = 0 }):Play()
+            end)
+            pcall(function()
+                TweenService:Create(r.glow, TweenInfo.new(0.3),
+                    { Color = GHOST.Signal, Transparency = 0.6 }):Play()
+            end)
         end
-        TweenService:Create(ledTxt, TweenInfo.new(0.2),
-            { Text = "SIGNAL: LOCKED", TextColor3 = GHOST.Signal }):Play()
-        TweenService:Create(led, TweenInfo.new(0.2),
-            { BackgroundColor3 = GHOST.Signal }):Play()
+        if ledTxt and ledTxt.Parent then
+            ledTxt.Text = "SIGNAL: LOCKED"
+            pcall(function()
+                TweenService:Create(ledTxt, TweenInfo.new(0.2),
+                    { TextColor3 = GHOST.Signal }):Play()
+            end)
+        end
+        if led and led.Parent then
+            pcall(function()
+                TweenService:Create(led, TweenInfo.new(0.2),
+                    { BackgroundColor3 = GHOST.Signal }):Play()
+            end)
+        end
+
+        -- watchdog: if something else fails, still unlock after 2s
+        task.delay(2, function()
+            if not state.unlocked then
+                completeUnlock()
+            end
+        end)
+
         task.wait(0.35)
-        TweenService:Create(card, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-            { Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1 }):Play()
-        TweenService:Create(veil, TweenInfo.new(0.45), { BackgroundTransparency = 1 }):Play()
+        if card and card.Parent then
+            pcall(function()
+                TweenService:Create(card, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+                    { Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1 }):Play()
+            end)
+        end
+        if veil and veil.Parent then
+            pcall(function()
+                TweenService:Create(veil, TweenInfo.new(0.45),
+                    { BackgroundTransparency = 1 }):Play()
+            end)
+        end
         task.wait(0.5)
-        killSwitch = true
-        state.unlocked = true
-        pcall(function() if writefile then writefile(KEY_FILE, VALID_KEY) end end)
-        keyGui:Destroy()
-        pcall(StarterGui.SetCore, StarterGui, "SendNotification",
-            { Title = "✓ ACCESS GRANTED", Text = "Welcome to Undocalls.", Duration = 3 })
-        buildMainUI()
+        completeUnlock()
     end
 
     local function submit()
-        if busy then return end
+        if busy or state.unlocked then return end
         busy = true
-        if kbox.Text == VALID_KEY then
-            enterLbl.Text = "◈  DECRYPTING…"
-            enterLbl.TextColor3 = Color3.new(1,1,1)
-            task.wait(0.6)
-            attemptOk()
-        else
-            attemptFail()
-        end
+        -- spawn our own thread so we don't depend on the click handler's coroutine
+        task.spawn(function()
+            if kbox and kbox.Parent and kbox.Text == VALID_KEY then
+                if enterLbl and enterLbl.Parent then
+                    enterLbl.Text = "◈  DECRYPTING…"
+                    enterLbl.TextColor3 = Color3.new(1,1,1)
+                end
+                task.wait(0.6)
+                attemptOk()
+            else
+                attemptFail()
+            end
+        end)
     end
 
     enterBtn.MouseButton1Click:Connect(submit)
-    kbox.FocusLost:Connect(function(enter) if enter and kbox.Text ~= "" then submit() end end)
+    kbox.FocusLost:Connect(function(enter)
+        if enter and kbox and kbox.Text ~= "" then submit() end
+    end)
 
     local footLbl = Instance.new("TextLabel")
     footLbl.Size = UDim2.new(1, -40, 0, 18)
