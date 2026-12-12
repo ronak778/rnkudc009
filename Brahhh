@@ -1,8 +1,8 @@
 --[[
   ╔═══════════════════════════════════════════════════════════╗
-  ║           UNDOCALLS HUB — FINAL EDITION                  ║
+  ║           UNDOCALLS HUB — FINAL EDITION  v4              ║
   ║     Full anomaly detection · Scanner · ESP               ║
-  ║     Key system · Anomaly guide · FPS Boost               ║
+  ║     Ghost key terminal · Anomaly guide · FPS Boost       ║
   ╚═══════════════════════════════════════════════════════════╝
 ]]
 
@@ -149,12 +149,9 @@ local scanResult      = setmetatable({}, { __mode = "k" })
 local scanTried       = setmetatable({}, { __mode = "k" })
 local scanBusy        = false
 local scannerRemote   = nil
-local fireRemote      = nil
 local runsFolder, gui, espFolder
 local eventName       = nil
-local preDark, darkFrozen = {}, false
 
--- prop-specific caches
 local propWeldBaselines  = setmetatable({}, { __mode = "k" })
 local modelChildBaseline = setmetatable({}, { __mode = "k" })
 local faceChangeTrack    = setmetatable({}, { __mode = "k" })
@@ -180,15 +177,6 @@ local function ownerNpcOf(inst)
     while cur do if models[cur] then return cur end; cur = cur.Parent end
     return nil
 end
-local function finite(v)
-    local x,y,z = v.X,v.Y,v.Z
-    return x==x and y==y and z==z and math.abs(x)<1e6 and math.abs(y)<1e6 and math.abs(z)<1e6
-end
-local function subjectPos(s)
-    if s:IsA("Model") then return s:GetPivot().Position
-    elseif s:IsA("BasePart") then return s.Position end
-    return nil
-end
 local function trackerFor(model, now)
     local tr = trackers[model]
     if not tr then
@@ -196,11 +184,6 @@ local function trackerFor(model, now)
         trackers[model] = tr
     end
     return tr
-end
-local function median(list)
-    local n = #list; if n==0 then return nil end
-    local c = {}; for i=1,n do c[i]=list[i] end; table.sort(c)
-    return n%2==1 and c[(n+1)/2] or (c[n/2]+c[n/2+1])/2
 end
 
 -- ════════════════════════════════════════════════════════════
@@ -225,21 +208,28 @@ local function canScan()
 end
 
 -- ════════════════════════════════════════════════════════════
--- PROP WELD INSPECTOR
+-- PROP WELD INSPECTOR (baseline + direct upright check)
 -- ════════════════════════════════════════════════════════════
-local PROP_NAMES   = { Phone=true, Coffee=true, Pen=true, Notebook=true, Book=true, Paper=true, Bag=true, Watch=true, Sandwich=true }
-local WELD_FLIP    = math.rad(120)
+local PROP_NAMES    = { Phone=true, Coffee=true, Pen=true, Notebook=true, Book=true, Paper=true, Bag=true, Watch=true, Sandwich=true, Cup=true }
+local UPRIGHT_PROPS = { Coffee=true, Cup=true }
+local WELD_FLIP     = math.rad(120)
 
 local function readPropWelds(model)
     local out = {}
     for _, child in ipairs(model:GetChildren()) do
-        if PROP_NAMES[child.Name] then
+        if PROP_NAMES[child.Name] and child:IsA("BasePart") then
             local weld = child:FindFirstChildOfClass("Weld")
             if weld then
-                local _, yaw, roll = weld.C0:ToOrientation()
-                out[child.Name] = { yaw=yaw, roll=roll, present=true }
+                local _, c0y, c0z = weld.C0:ToOrientation()
+                local _, c1y, c1z = weld.C1:ToOrientation()
+                out[child.Name] = {
+                    c0y = c0y, c0z = c0z,
+                    c1y = c1y, c1z = c1z,
+                    upY = child.CFrame.UpVector.Y,
+                    present = true,
+                }
             else
-                out[child.Name] = { present=true }
+                out[child.Name] = { present = true, upY = child.CFrame.UpVector.Y }
             end
         end
     end
@@ -253,14 +243,39 @@ local function propWeldFindings(model, now)
     if not propWeldBaselines[model] then propWeldBaselines[model] = cw; return {} end
     local base = propWeldBaselines[model]
     local out  = {}
+
+    -- Direct upright check (baseline-independent → catches pre-flipped spawn)
     for name, cur in pairs(cw) do
-        local b = base[name]; if not b then continue end
-        if cur.yaw and b.yaw then
-            if math.abs(cur.yaw - b.yaw) > WELD_FLIP or math.abs(cur.roll - b.roll) > WELD_FLIP then
-                out[#out+1] = { reason="PropFlipped:"..name, score=3 }
-            end
+        if UPRIGHT_PROPS[name] and cur.upY and cur.upY < -0.4 then
+            out[#out+1] = { reason="PropFlipped:"..name, score=3 }
         end
     end
+
+    -- C0 / C1 baseline diff for the rest
+    for name, cur in pairs(cw) do
+        local b = base[name]; if not b then continue end
+        local flagged = false
+        -- skip baseline check for cups — already covered by upY
+        if not UPRIGHT_PROPS[name] then
+            if cur.c0y and b.c0y and cur.c0z and b.c0z then
+                if math.abs(cur.c0y - b.c0y) > WELD_FLIP
+                   or math.abs(cur.c0z - b.c0z) > WELD_FLIP then
+                    flagged = true
+                end
+            end
+            if not flagged and cur.c1y and b.c1y and cur.c1z and b.c1z then
+                if math.abs(cur.c1y - b.c1y) > WELD_FLIP
+                   or math.abs(cur.c1z - b.c1z) > WELD_FLIP then
+                    flagged = true
+                end
+            end
+        end
+        if flagged then
+            out[#out+1] = { reason="PropFlipped:"..name, score=3 }
+        end
+    end
+
+    -- Missing props
     for name, b in pairs(base) do
         if b.present and not cw[name] then
             out[#out+1] = { reason="PropMissing:"..name, score=2 }
@@ -287,11 +302,17 @@ local function checkAnimFreeze(model)
     local anim = hum:FindFirstChildOfClass("Animator"); if not anim then return false end
     local ok, tracks = pcall(anim.GetPlayingAnimationTracks, anim)
     if not ok then return false end
+    local cache = animFreezeTrack[model]
+    if not cache then cache = {}; animFreezeTrack[model] = cache end
     for _, t in ipairs(tracks) do
         if t.IsPlaying and t.Speed == 0 then return true end
-        local prev = animFreezeTrack[model]
-        if prev and math.abs(t.TimePosition - prev) < 0.001 and t.IsPlaying then return true end
-        animFreezeTrack[model] = t.TimePosition
+        if t.IsPlaying then
+            local prev = cache[t]
+            if prev and math.abs(t.TimePosition - prev) < 0.001 then
+                return true
+            end
+            cache[t] = t.TimePosition
+        end
     end
     return false
 end
@@ -306,7 +327,7 @@ local function tickFaceFlicker(model, now)
     if not prev then faceChangeTrack[model]={tex=tex, changes=0, window=now}; return false end
     if now - prev.window > 2 then prev.changes=0; prev.window=now end
     if tex ~= prev.tex then prev.changes=prev.changes+1; prev.tex=tex end
-    return prev.changes >= 3
+    return prev.changes >= 4
 end
 
 local function tickStutter(model, now)
@@ -347,7 +368,7 @@ local function tickWeldSpin(model)
     return found
 end
 
-local PROP_ATTRS      = { "NoShrink","PageGhost","SipForever","LegSwap","HoverUp","NeckLock" }
+local PROP_ATTRS       = { "NoShrink","PageGhost","SipForever","LegSwap","HoverUp","NeckLock" }
 local CHILD_PROP_ATTRS = { {"Notebook","NoInk"}, {"Sandwich","NoShrink"} }
 local function propAttrFindings(model)
     local out = {}
@@ -359,6 +380,36 @@ local function propAttrFindings(model)
         if ch and ch:GetAttribute(pair[2]) ~= nil then out[#out+1]={reason="PropAttr:"..pair[2], score=2} end
     end
     return out
+end
+
+-- ════════════════════════════════════════════════════════════
+-- TIER REFINEMENT — reduce false positives
+-- ════════════════════════════════════════════════════════════
+local HIGH_CONFIDENCE = {
+    ["Scanner Confirmed"]  = true,
+    ["No Reflection"]      = true,
+    ["Face On Back Of Head"]= true,
+    ["Live Camera Tag"]    = true,
+    ["Head Locked On You"] = true,
+    ["Legs Swapped"]       = true,
+    ["Soul Leaving Body"]  = true,
+    ["Glowing In Dark"]    = true,
+    ["Wrong Reflection Pose"] = true,
+    ["Face In Window"]     = true,
+}
+
+local function refineEntry(e)
+    local rcount, maxS, highConf = 0, 0, false
+    for r, s in pairs(e.reasons) do
+        rcount = rcount + 1
+        if s > maxS then maxS = s end
+        if HIGH_CONFIDENCE[r] then highConf = true end
+    end
+    if e.reasons["Scanner Confirmed"] then e.score = 4; return end
+    if maxS >= 3 or highConf then e.score = math.max(e.score, 3); return end
+    if rcount >= 2 and maxS >= 2 then e.score = 2; return end
+    if rcount >= 2 then e.score = 1; return end
+    e.score = 0
 end
 
 -- ════════════════════════════════════════════════════════════
@@ -374,6 +425,7 @@ local function rebuild(now)
         if score > e.score then e.score=score end
     end
 
+    -- Tag-based
     for _, inst in ipairs(CollectionService:GetTagged("LiveFeed")) do
         local m = ownerNpcOf(inst); if m then add(m,"Live Camera Tag",3) end
     end
@@ -381,116 +433,149 @@ local function rebuild(now)
         local m = ownerNpcOf(inst); if m then add(m,"Whispering",2) end
     end
 
+    -- Per-model
     for model, hum in pairs(models) do
         if not model.Parent or hum.Parent ~= model then
             models[model]=nil; trackers[model]=nil; baselines[model]=nil
         else
-            local tr   = trackerFor(model, now)
-            local head = basePart(model,"Head")
-            local hrp  = basePart(model,"HumanoidRootPart")
-            local torso= firstPart(model,{"Torso","UpperTorso"})
-            local cam  = Workspace.CurrentCamera
+            -- Skip real players and self
+            if Players:GetPlayerFromCharacter(model) or model == LocalPlayer.Character
+               or model:GetAttribute("Innocent") == true then
+                models[model]=nil; trackers[model]=nil
+            else
+                local tr   = trackerFor(model, now)
+                local head = basePart(model,"Head")
+                local hrp  = basePart(model,"HumanoidRootPart")
+                local cam  = Workspace.CurrentCamera
 
-            local ll = basePart(model,"Left Leg") or basePart(model,"LeftUpperLeg")
-            local rl = basePart(model,"Right Leg") or basePart(model,"RightUpperLeg")
-            if ll and rl and (ll.Transparency>=0.9 or rl.Transparency>=0.9) then add(model,"Legs Invisible",3) end
-            if head then
-                if head.Size.X>2.5 or head.Size.Z>2.5 then add(model,"Head Too Wide",3) end
-                if head.Size.Y>2.5 then add(model,"Head Too Tall",3) end
-                if head.Transparency>0.3 then add(model,"Transparent Body",2) end
-            end
-            local leftArm = basePart(model,"Left Arm") or basePart(model,"LeftLowerArm")
-            if leftArm and leftArm.Size.Y > 2.5 then add(model,"Arm Too Long",3) end
-            local rightArm = basePart(model,"Right Arm") or basePart(model,"RightLowerArm")
-            if rightArm and rightArm.Size.Y > 2.5 then add(model,"Arm Too Long",3) end
-
-            local seat = hum.SeatPart
-            if hrp and seat then
-                local dist = hrp.Position.Y - seat.Position.Y
-                if dist > 2.5 then add(model,"Floating Off Seat",3) end
-            end
-
-            if model:GetAttribute("NoReflection")  then add(model,"No Reflection",3)         end
-            if model:GetAttribute("ReflectLook")   then add(model,"Wrong Reflection Pose",3)  end
-            if model:GetAttribute("ReflectFace")   then add(model,"Face In Window",3)         end
-            if model:GetAttribute("PageGhost")     then add(model,"Page Turning Alone",3)     end
-            if model:GetAttribute("SipForever")    then add(model,"Drinking Forever",3)       end
-            if model:GetAttribute("LegSwap")       then add(model,"Legs Swapped",3)           end
-            if model:GetAttribute("NeckLock")      then add(model,"Head Locked On You",3)     end
-            if model:GetAttribute("HoverUp")       then add(model,"Rising Off Seat",3)        end
-
-            for _, f in ipairs(propAttrFindings(model)) do add(model, f.reason, f.score) end
-
-            if scanResult[model]=="Detected" then add(model,"Scanner Confirmed",4) end
-
-            if head and cam then
-                local dot = head.CFrame.LookVector:Dot((cam.CFrame.Position - head.Position).Unit)
-                if dot > 0.95 then
-                    tr.stareTime = (tr.stareTime or 0) + 0.2
-                    if tr.stareTime > 2.5 then add(model,"Watching You",2) end
-                else
-                    tr.stareTime = 0
+                -- Physical
+                local ll = basePart(model,"Left Leg") or basePart(model,"LeftUpperLeg")
+                local rl = basePart(model,"Right Leg") or basePart(model,"RightUpperLeg")
+                if ll and rl and (ll.Transparency>=0.9 or rl.Transparency>=0.9) then add(model,"Legs Invisible",3) end
+                if head then
+                    if head.Size.X>2.5 or head.Size.Z>2.5 then add(model,"Head Too Wide",3) end
+                    if head.Size.Y>2.5 then add(model,"Head Too Tall",3) end
+                    if head.Transparency>0.3 then add(model,"Transparent Body",2) end
                 end
-            end
+                local leftArm  = basePart(model,"Left Arm") or basePart(model,"LeftLowerArm")
+                if leftArm and leftArm.Size.Y > 2.5 then add(model,"Arm Too Long",3) end
+                local rightArm = basePart(model,"Right Arm") or basePart(model,"RightLowerArm")
+                if rightArm and rightArm.Size.Y > 2.5 then add(model,"Arm Too Long",3) end
 
-            if hrp and tr.lastPos then
-                local jump = (hrp.Position - tr.lastPos).Magnitude
-                if jump > 15 then add(model,"Teleported",3) end
-            end
-            if hrp then tr.lastPos = hrp.Position end
+                -- Hover
+                local seat = hum.SeatPart
+                if hrp and seat then
+                    local dist = hrp.Position.Y - seat.Position.Y
+                    if dist > 2.5 then add(model,"Floating Off Seat",3) end
+                end
 
-            if tickStutter(model, now) then add(model,"Body Stuttering",3) end
-            if hasBackFace(model) then add(model,"Face On Back Of Head",3) end
-            if checkAnimFreeze(model) then add(model,"Frozen Mid-Animation",3) end
-            if tickFaceFlicker(model, now) then add(model,"Face Flashing",3) end
-            if tickAddedModels(model, now) then add(model,"Extra Body Part",3) end
-            if tickWeldSpin(model) then add(model,"Prop Spinning Fast",2) end
+                -- Known attributes
+                if model:GetAttribute("NoReflection")  then add(model,"No Reflection",3)         end
+                if model:GetAttribute("ReflectLook")   then add(model,"Wrong Reflection Pose",3)  end
+                if model:GetAttribute("ReflectFace")   then add(model,"Face In Window",3)         end
+                if model:GetAttribute("PageGhost")     then add(model,"Page Turning Alone",3)     end
+                if model:GetAttribute("SipForever")    then add(model,"Drinking Forever",3)       end
+                if model:GetAttribute("LegSwap")       then add(model,"Legs Swapped",3)           end
+                if model:GetAttribute("NeckLock")      then add(model,"Head Locked On You",3)     end
+                if model:GetAttribute("HoverUp")       then add(model,"Rising Off Seat",3)        end
 
-            for _, f in ipairs(propWeldFindings(model, now)) do add(model, f.reason, f.score) end
+                for _, f in ipairs(propAttrFindings(model)) do add(model, f.reason, f.score) end
+                if scanResult[model]=="Detected" then add(model,"Scanner Confirmed",4) end
 
-            if (now - tr.firstSeen) > 3 then
-                if not baselines[model] then
-                    local snap_b = {}
-                    local hbase  = hrp and hrp.Position or Vector3.new()
-                    for _, d in ipairs(model:GetDescendants()) do
-                        if d:IsA("BasePart") then
-                            snap_b[d] = { size=d.Size, color=d.Color, transp=d.Transparency, relY = d.Position.Y - hbase.Y }
+                -- Stare with LOS + distance + longer sustain
+                if head and cam then
+                    local toCam = cam.CFrame.Position - head.Position
+                    local dist  = toCam.Magnitude
+                    if dist > 3 and dist < 50 then
+                        local dot = head.CFrame.LookVector:Dot(toCam.Unit)
+                        if dot > 0.97 then
+                            local params = RaycastParams.new()
+                            params.FilterType = Enum.RaycastFilterType.Exclude
+                            params.FilterDescendantsInstances = {model, LocalPlayer.Character, cam}
+                            local hit = Workspace:Raycast(head.Position, toCam.Unit * (dist - 1), params)
+                            if not hit then
+                                tr.stareTime = (tr.stareTime or 0) + 0.2
+                                if tr.stareTime > 4 then add(model,"Watching You",2) end
+                            else
+                                tr.stareTime = 0
+                            end
+                        else
+                            tr.stareTime = 0
                         end
+                    else
+                        tr.stareTime = 0
                     end
-                    baselines[model] = { parts=snap_b, count=#model:GetDescendants() }
-                else
-                    local base = baselines[model]
-                    local curCount = #model:GetDescendants()
-                    if curCount > base.count + 4 then add(model,"Extra Hidden Parts",2) end
-                    local hbase = hrp and hrp.Position or Vector3.new()
-                    for _, d in ipairs(model:GetDescendants()) do
-                        if d:IsA("BasePart") then
-                            local b = base.parts[d]
-                            if b then
-                                if (d.Size - b.size).Magnitude > 0.25 then add(model,"Body Size Changed",2) end
-                                if math.abs(d.Transparency - b.transp) > 0.25 then add(model,"Transparency Changed",2) end
-                                local dy = d.Position.Y - hbase.Y - b.relY
-                                if dy > 2 then add(model,"Soul Leaving Body",3) end
+                end
+
+                -- Teleport (raised threshold)
+                if hrp and tr.lastPos then
+                    local jump = (hrp.Position - tr.lastPos).Magnitude
+                    if jump > 30 then add(model,"Teleported",3) end
+                end
+                if hrp then tr.lastPos = hrp.Position end
+
+                if tickStutter(model, now) then add(model,"Body Stuttering",3) end
+                if hasBackFace(model) then add(model,"Face On Back Of Head",3) end
+                if checkAnimFreeze(model) then add(model,"Frozen Mid-Animation",3) end
+                if tickFaceFlicker(model, now) then add(model,"Face Flashing",3) end
+                if tickAddedModels(model, now) then add(model,"Extra Body Part",3) end
+                if tickWeldSpin(model) then add(model,"Prop Spinning Fast",2) end
+
+                for _, f in ipairs(propWeldFindings(model, now)) do add(model, f.reason, f.score) end
+
+                if (now - tr.firstSeen) > 3 then
+                    if not baselines[model] then
+                        local snap_b = {}
+                        local hbase  = hrp and hrp.Position or Vector3.new()
+                        for _, d in ipairs(model:GetDescendants()) do
+                            if d:IsA("BasePart") then
+                                snap_b[d] = { size=d.Size, color=d.Color, transp=d.Transparency, relY = d.Position.Y - hbase.Y }
+                            end
+                        end
+                        baselines[model] = { parts=snap_b, count=#model:GetDescendants() }
+                    else
+                        local base = baselines[model]
+                        local curCount = #model:GetDescendants()
+                        if curCount > base.count + 4 then add(model,"Extra Hidden Parts",2) end
+                        local hbase = hrp and hrp.Position or Vector3.new()
+                        for _, d in ipairs(model:GetDescendants()) do
+                            if d:IsA("BasePart") then
+                                local b = base.parts[d]
+                                if b then
+                                    if (d.Size - b.size).Magnitude > 0.25 then add(model,"Body Size Changed",2) end
+                                    if math.abs(d.Transparency - b.transp) > 0.25 then add(model,"Transparency Changed",2) end
+                                    local dy = d.Position.Y - hbase.Y - b.relY
+                                    if dy > 2 then add(model,"Soul Leaving Body",3) end
+                                end
                             end
                         end
                     end
                 end
-            end
 
-            local dark = model:GetAttribute("LightsOut") or LocalPlayer:GetAttribute("LightsOut")
-            if dark then
-                for _, d in ipairs(model:GetDescendants()) do
-                    if d:IsA("BasePart") and d.Material==Enum.Material.Neon and d.Transparency<0.9 then
-                        add(model,"Glowing In Dark",3); break
+                local dark = model:GetAttribute("LightsOut") or LocalPlayer:GetAttribute("LightsOut")
+                if dark then
+                    for _, d in ipairs(model:GetDescendants()) do
+                        if d:IsA("BasePart") and d.Material==Enum.Material.Neon and d.Transparency<0.9 then
+                            add(model,"Glowing In Dark",3); break
+                        end
                     end
                 end
             end
         end
     end
 
+    -- Refine + prune
+    local toRemove = {}
     for subject, e in pairs(snap) do
-        local old = current[subject]; e.since = old and old.since or now
+        refineEntry(e)
+        if e.score < 1 then
+            toRemove[#toRemove+1] = subject
+        else
+            local old = current[subject]
+            e.since = old and old.since or now
+        end
     end
+    for _, s in ipairs(toRemove) do snap[s] = nil end
     current = snap
 end
 
@@ -536,6 +621,7 @@ local SIGNAL_MAP = {
     { m="Extra Hidden Parts",         l="EXTRA PARTS",             p=56  },
     { m="^PropFlipped:Phone",         l="PHONE BACKWARDS",         p=75  },
     { m="^PropFlipped:Coffee",        l="CUP UPSIDE DOWN",         p=75  },
+    { m="^PropFlipped:Cup",           l="CUP UPSIDE DOWN",         p=75  },
     { m="^PropFlipped:Pen",           l="PEN REVERSED",            p=72  },
     { m="^PropFlipped:",              l="PROP WRONG WAY",          p=68  },
     { m="^PropMissing:Watch",         l="WATCH MISSING",           p=70  },
@@ -598,45 +684,48 @@ end
 
 local function syncEsp()
     for subject, obj in pairs(espObjects) do
-        if not state.esp or not current[subject] or not subject.Parent then
+        local e = current[subject]
+        if not state.esp or not e or not subject.Parent or e.score < 2 then
             destroyEsp(obj); espObjects[subject]=nil
         end
     end
     if not state.esp or not espFolder then return end
 
     for subject, entry in pairs(current) do
-        local obj = espObjects[subject]
-        if not obj then
-            obj = makeEsp(subject); espObjects[subject] = obj
+        if entry.score >= 2 then
+            local obj = espObjects[subject]
+            if not obj then
+                obj = makeEsp(subject); espObjects[subject] = obj
+            end
+
+            local score = math.min(entry.score, 4)
+            local tier  = TIER[score] or TIER[1]
+            local sig   = topSignal(entry)
+
+            obj.hl.Adornee           = subject
+            obj.hl.FillColor         = tier.color
+            obj.hl.OutlineColor      = tier.color
+            obj.hl.FillTransparency  = tier.fill
+            obj.hl.OutlineTransparency = 0
+
+            local head = subject:IsA("Model") and basePart(subject,"Head") or nil
+            obj.bb.Adornee = head or subject
+
+            obj.verdict.Text       = tier.word
+            obj.verdict.TextColor3 = tier.color
+
+            obj.reason.Text        = sig
+            obj.reason.TextColor3  = Color3.new(
+                tier.color.R * 0.8,
+                tier.color.G * 0.8,
+                tier.color.B * 0.8
+            )
         end
-
-        local score = math.min(entry.score, 4)
-        local tier  = TIER[score] or TIER[1]
-        local sig   = topSignal(entry)
-
-        obj.hl.Adornee           = subject
-        obj.hl.FillColor         = tier.color
-        obj.hl.OutlineColor      = tier.color
-        obj.hl.FillTransparency  = tier.fill
-        obj.hl.OutlineTransparency = 0
-
-        local head = subject:IsA("Model") and basePart(subject,"Head") or nil
-        obj.bb.Adornee = head or subject
-
-        obj.verdict.Text       = tier.word
-        obj.verdict.TextColor3 = tier.color
-
-        obj.reason.Text        = sig
-        obj.reason.TextColor3  = Color3.new(
-            tier.color.R * 0.8,
-            tier.color.G * 0.8,
-            tier.color.B * 0.8
-        )
     end
 end
 
 -- ════════════════════════════════════════════════════════════
--- SCANNER
+-- SCANNER (better target pick)
 -- ════════════════════════════════════════════════════════════
 local scanState = { active=false, model=nil, startedAt=0 }
 
@@ -668,7 +757,8 @@ local function tryScan(now)
 
     if scanBusy then return end
 
-    local best, bestScore = nil, -1
+    -- Pick target: prefer high score first, then closest
+    local best, bestPri = nil, -math.huge
     for model in pairs(models) do
         if not scanTried[model] and not scanResult[model] then
             local hrp = basePart(model,"HumanoidRootPart")
@@ -677,7 +767,8 @@ local function tryScan(now)
                 local ang   = math.acos(math.clamp(delta.Unit:Dot(cam.CFrame.LookVector),-1,1))
                 if delta.Magnitude < 22 and ang < 0.384 then
                     local e  = current[model]; local sc = e and e.score or 0
-                    if sc > bestScore then bestScore=sc; best=model end
+                    local pri = sc * 1000 - delta.Magnitude  -- score dominates, distance tiebreaks
+                    if pri > bestPri then bestPri = pri; best = model end
                 end
             end
         end
@@ -701,10 +792,9 @@ local function resetRun()
     for k in pairs(faceChangeTrack)   do faceChangeTrack[k]=nil   end
     for k in pairs(stutterTrack)      do stutterTrack[k]=nil      end
     for k in pairs(animFreezeTrack)   do animFreezeTrack[k]=nil   end
-    for k in pairs(preDark)           do preDark[k]=nil           end
     for k in pairs(scanResult)        do scanResult[k]=nil        end
     for k in pairs(scanTried)         do scanTried[k]=nil         end
-    current={}; darkFrozen=false; eventName=nil
+    current={}; eventName=nil
     scanBusy=false; scanState.active=false; scanState.model=nil
 end
 
@@ -849,18 +939,16 @@ local function buildMainUI()
 end
 
 -- ════════════════════════════════════════════════════════════
--- GHOST-FREQUENCY KEY UI — v3 (fixed + upgraded)
+-- GHOST-FREQUENCY KEY UI — v4 (kill-safe, GET KEY opens Discord)
 -- ════════════════════════════════════════════════════════════
 local function buildKeyUI()
-    local pg = LocalPlayer:WaitForChild("PlayerGui")
+    local pg  = LocalPlayer:WaitForChild("PlayerGui")
     local old = pg:FindFirstChild("UndocallsKey"); if old then old:Destroy() end
 
-    -- kill old background loops from a previous run
     if ENV.__UNDOCALLS_KEY_KILL then pcall(ENV.__UNDOCALLS_KEY_KILL) end
     local killSwitch = false
     ENV.__UNDOCALLS_KEY_KILL = function() killSwitch = true end
 
-    -- ── palette ────────────────────────────────────────────
     local GHOST = {
         Void      = Color3.fromRGB(6, 8, 12),
         Abyss     = Color3.fromRGB(10, 14, 22),
@@ -881,7 +969,6 @@ local function buildKeyUI()
     keyGui.IgnoreGuiInset = true
     keyGui.Parent = pg
 
-    -- ── backdrop veil ──────────────────────────────────────
     local veil = Instance.new("Frame")
     veil.Size = UDim2.fromScale(1,1)
     veil.BackgroundColor3 = Color3.new(0,0,0)
@@ -890,13 +977,11 @@ local function buildKeyUI()
     veil.Parent = keyGui
     TweenService:Create(veil, TweenInfo.new(0.5), { BackgroundTransparency = 0.35 }):Play()
 
-    -- ── background ghost-grid (drifting scanlines) ────────
     local grid = Instance.new("Frame")
     grid.Size = UDim2.fromScale(1,1)
     grid.BackgroundTransparency = 1
     grid.ClipsDescendants = true
     grid.Parent = keyGui
-
     for i = 1, 18 do
         local line = Instance.new("Frame")
         line.Size = UDim2.new(1, 0, 0, 1)
@@ -907,7 +992,7 @@ local function buildKeyUI()
         line.Parent = grid
     end
     task.spawn(function()
-        while not killSwitch do
+        while not killSwitch and keyGui.Parent do
             RunService.RenderStepped:Wait()
             for _, c in ipairs(grid:GetChildren()) do
                 if c:IsA("Frame") then
@@ -919,7 +1004,6 @@ local function buildKeyUI()
         end
     end)
 
-    -- ── root card ──────────────────────────────────────────
     local card = Instance.new("Frame")
     card.Size = UDim2.fromOffset(480, 300)
     card.Position = UDim2.new(0.5, -240, 0.5, -150)
@@ -929,12 +1013,10 @@ local function buildKeyUI()
     card.ClipsDescendants = false
     card.Parent = keyGui
     Instance.new("UICorner", card).CornerRadius = UDim.new(0, 18)
-
     card.Size = UDim2.fromOffset(0, 0)
     TweenService:Create(card, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
         { Size = UDim2.fromOffset(480, 300), BackgroundTransparency = 0 }):Play()
 
-    -- ── outer glow layers behind card ─────────────────────
     local glowHolder = Instance.new("Frame")
     glowHolder.Size = UDim2.new(1, 20, 1, 20)
     glowHolder.Position = UDim2.fromOffset(-10, -10)
@@ -942,7 +1024,6 @@ local function buildKeyUI()
     glowHolder.ZIndex = 0
     glowHolder.Parent = card
     Instance.new("UICorner", glowHolder).CornerRadius = UDim.new(0, 24)
-
     for i = 1, 3 do
         local g = Instance.new("UIStroke")
         g.Color = i % 2 == 0 and GHOST.Cyan or GHOST.Violet
@@ -952,7 +1033,6 @@ local function buildKeyUI()
         g.Parent = glowHolder
     end
 
-    -- ── clipped inner layer (shine + particles + ticker) ──
     local clip = Instance.new("Frame")
     clip.Size = UDim2.fromScale(1,1)
     clip.BackgroundTransparency = 1
@@ -960,9 +1040,8 @@ local function buildKeyUI()
     clip.Parent = card
     Instance.new("UICorner", clip).CornerRadius = UDim.new(0, 18)
 
-    -- rising ghost particles
     task.spawn(function()
-        while not killSwitch do
+        while not killSwitch and keyGui.Parent do
             local p = Instance.new("Frame")
             local sz = math.random(2, 3)
             p.Size = UDim2.fromOffset(sz, sz)
@@ -981,9 +1060,8 @@ local function buildKeyUI()
         end
     end)
 
-    -- diagonal shine sweep
     task.spawn(function()
-        while not killSwitch do
+        while not killSwitch and keyGui.Parent do
             local shine = Instance.new("Frame")
             shine.Size = UDim2.fromOffset(60, 500)
             shine.Position = UDim2.new(0, -80, 0, -80)
@@ -1000,7 +1078,6 @@ local function buildKeyUI()
         end
     end)
 
-    -- hex ticker (bottom of card)
     local hexLbl = Instance.new("TextLabel")
     hexLbl.Size = UDim2.new(1, -40, 0, 12)
     hexLbl.Position = UDim2.new(0, 20, 1, -14)
@@ -1013,7 +1090,7 @@ local function buildKeyUI()
     hexLbl.Parent = clip
     task.spawn(function()
         local chars = "0123456789ABCDEF"
-        while not killSwitch do
+        while not killSwitch and keyGui.Parent do
             local s = ""
             for _ = 1, 48 do
                 local idx = math.random(1, #chars)
@@ -1025,7 +1102,6 @@ local function buildKeyUI()
         end
     end)
 
-    -- ── animated LED rings (glow + core) ──────────────────
     local ringHolder = Instance.new("Frame")
     ringHolder.Size = UDim2.new(1, 30, 1, 30)
     ringHolder.Position = UDim2.fromOffset(-15, -15)
@@ -1036,7 +1112,6 @@ local function buildKeyUI()
     local rings = {}
     local ringColors = { GHOST.Cyan, GHOST.Violet, GHOST.Signal, GHOST.Blood }
     for i = 1, 4 do
-        -- glow duplicate (fat, low alpha)
         local glow = Instance.new("UIStroke")
         glow.Color = ringColors[i]
         glow.Thickness = 8
@@ -1044,7 +1119,6 @@ local function buildKeyUI()
         glow.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
         glow.Parent = ringHolder
 
-        -- main core stroke
         local s = Instance.new("UIStroke")
         s.Color = ringColors[i]
         s.Thickness = 2
@@ -1061,13 +1135,12 @@ local function buildKeyUI()
         })
         grad.Rotation = 0
         grad.Parent = s
-
         rings[i] = { stroke = s, glow = glow, grad = grad, baseThick = 2, phase = i * 0.7 }
     end
 
     task.spawn(function()
         local t = 0
-        while not killSwitch do
+        while not killSwitch and keyGui.Parent do
             local dt = RunService.Heartbeat:Wait()
             t = t + dt
             for i, r in ipairs(rings) do
@@ -1081,7 +1154,6 @@ local function buildKeyUI()
         end
     end)
 
-    -- ── corner notches ────────────────────────────────────
     local function notch(xP, yP, rx, ry)
         local n = Instance.new("Frame")
         n.Size = UDim2.fromOffset(20, 2)
@@ -1100,7 +1172,6 @@ local function buildKeyUI()
     notch(0, 1, 0, 1)
     notch(1, 1, 1, 1)
 
-    -- ── header band ───────────────────────────────────────
     local header = Instance.new("Frame")
     header.Size = UDim2.new(1, -40, 0, 74)
     header.Position = UDim2.fromOffset(20, 20)
@@ -1145,7 +1216,7 @@ local function buildKeyUI()
     subtitle.Size = UDim2.new(1, -80, 0, 16)
     subtitle.Position = UDim2.fromOffset(70, 38)
     subtitle.BackgroundTransparency = 1
-    subtitle.Text = "UNDOCALLS · ACCESS TERMINAL v3"
+    subtitle.Text = "UNDOCALLS · ACCESS TERMINAL v4"
     subtitle.Font = Enum.Font.Code
     subtitle.TextSize = 11
     subtitle.TextColor3 = GHOST.CyanDim
@@ -1162,7 +1233,7 @@ local function buildKeyUI()
     led.Parent = header
     Instance.new("UICorner", led).CornerRadius = UDim.new(1,0)
     task.spawn(function()
-        while not killSwitch do
+        while not killSwitch and keyGui.Parent do
             local a = 0.4 + 0.6 * (0.5 + 0.5 * math.sin(os.clock() * 5))
             led.BackgroundTransparency = 1 - a
             RunService.Heartbeat:Wait()
@@ -1181,7 +1252,6 @@ local function buildKeyUI()
     ledTxt.ZIndex = 3
     ledTxt.Parent = header
 
-    -- ── "ACCESS CODE" animated dots label ─────────────────
     local accessLbl = Instance.new("TextLabel")
     accessLbl.Size = UDim2.new(1, -40, 0, 14)
     accessLbl.Position = UDim2.fromOffset(20, 100)
@@ -1196,14 +1266,13 @@ local function buildKeyUI()
     task.spawn(function()
         local dots = { "", ".", "..", "..." }
         local i = 1
-        while not killSwitch do
+        while not killSwitch and keyGui.Parent do
             accessLbl.Text = "ACCESS CODE" .. dots[i]
             i = (i % #dots) + 1
             task.wait(0.4)
         end
     end)
 
-    -- ── input chamber ─────────────────────────────────────
     local chamber = Instance.new("Frame")
     chamber.Size = UDim2.new(1, -40, 0, 60)
     chamber.Position = UDim2.fromOffset(20, 116)
@@ -1221,7 +1290,6 @@ local function buildKeyUI()
     chamberStroke.Transparency = 0.5
     chamberStroke.Parent = chamber
 
-    -- scanning glow beam
     local scan = Instance.new("Frame")
     scan.Size = UDim2.new(0, 90, 1, -6)
     scan.Position = UDim2.new(0, -90, 0, 3)
@@ -1232,11 +1300,11 @@ local function buildKeyUI()
     scan.Parent = chamber
     Instance.new("UICorner", scan).CornerRadius = UDim.new(0, 8)
     task.spawn(function()
-        while not killSwitch do
+        while not killSwitch and keyGui.Parent do
             TweenService:Create(scan, TweenInfo.new(2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
                 { Position = UDim2.new(1, 90, 0, 3) }):Play()
             task.wait(2.4)
-            scan.Position = UDim2.new(0, -90, 0, 3)
+            if scan.Parent then scan.Position = UDim2.new(0, -90, 0, 3) end
         end
     end)
 
@@ -1267,7 +1335,6 @@ local function buildKeyUI()
     kbox.ZIndex = 5
     kbox.Parent = chamber
 
-    -- ── button row ────────────────────────────────────────
     local btnRow = Instance.new("Frame")
     btnRow.Size = UDim2.new(1, -40, 0, 46)
     btnRow.Position = UDim2.fromOffset(20, 190)
@@ -1319,15 +1386,16 @@ local function buildKeyUI()
         return b, lbl
     end
 
-    -- ── openDiscord: really opens it ──────────────────────
     local function openDiscord()
         local opened = false
-        pcall(function()
-            if openurl then openurl(DISCORD_LINK); opened = true
-            elseif request then request({ Url = DISCORD_LINK, Method = "GET" }); opened = true
-            elseif syn and syn.request then syn.request({ Url = DISCORD_LINK, Method = "GET" }); opened = true
-            elseif http and http.request then http.request({ Url = DISCORD_LINK, Method = "GET" }); opened = true end
-        end)
+        pcall(function() if openurl then openurl(DISCORD_LINK); opened = true end end)
+        if not opened then
+            pcall(function()
+                if syn and syn.request then syn.request({ Url = DISCORD_LINK, Method = "GET" }); opened = true
+                elseif request then request({ Url = DISCORD_LINK, Method = "GET" }); opened = true
+                elseif http and http.request then http.request({ Url = DISCORD_LINK, Method = "GET" }); opened = true end
+            end)
+        end
         pcall(function() if setclipboard then setclipboard(DISCORD_LINK) end end)
         pcall(StarterGui.SetCore, StarterGui, "SendNotification", {
             Title = opened and "Opening Discord" or "Discord Copied",
@@ -1340,7 +1408,6 @@ local function buildKeyUI()
     makeGhostButton(btnRow, "◇  GET KEY", GHOST.Violet, 0, 0.5, openDiscord)
     local enterBtn, enterLbl = makeGhostButton(btnRow, "⟢  ENTER", GHOST.Signal, 0.5, 0.5, nil)
 
-    -- ── submit logic ──────────────────────────────────────
     local busy = false
 
     local function attemptFail()
@@ -1376,13 +1443,11 @@ local function buildKeyUI()
             { Text = "SIGNAL: LOCKED", TextColor3 = GHOST.Signal }):Play()
         TweenService:Create(led, TweenInfo.new(0.2),
             { BackgroundColor3 = GHOST.Signal }):Play()
-
         task.wait(0.35)
         TweenService:Create(card, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
             { Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1 }):Play()
         TweenService:Create(veil, TweenInfo.new(0.45), { BackgroundTransparency = 1 }):Play()
         task.wait(0.5)
-
         killSwitch = true
         state.unlocked = true
         pcall(function() if writefile then writefile(KEY_FILE, VALID_KEY) end end)
@@ -1406,11 +1471,8 @@ local function buildKeyUI()
     end
 
     enterBtn.MouseButton1Click:Connect(submit)
-    kbox.FocusLost:Connect(function(enter)
-        if enter and kbox.Text ~= "" then submit() end
-    end)
+    kbox.FocusLost:Connect(function(enter) if enter and kbox.Text ~= "" then submit() end end)
 
-    -- ── footer ────────────────────────────────────────────
     local footLbl = Instance.new("TextLabel")
     footLbl.Size = UDim2.new(1, -40, 0, 18)
     footLbl.Position = UDim2.new(0, 20, 1, -36)
@@ -1424,7 +1486,7 @@ local function buildKeyUI()
     footLbl.Parent = clip
 
     task.spawn(function()
-        while not killSwitch do
+        while not killSwitch and keyGui.Parent do
             task.wait(math.random(3, 8))
             local orig = footLbl.Text
             footLbl.Text = "█▓▒  " .. string.rep("▒", math.random(3, 6)) .. "  ▒▓█"
@@ -1443,9 +1505,9 @@ end
 -- ════════════════════════════════════════════════════════════
 local function onAdded(inst)
     if inst:IsA("Humanoid") then
-        local m=inst.Parent
-        if m and m:IsA("Model") and m~=LocalPlayer.Character and not Players:GetPlayerFromCharacter(m) then
-            models[m]=inst
+        local m = inst.Parent
+        if m and m:IsA("Model") and m ~= LocalPlayer.Character and not Players:GetPlayerFromCharacter(m) then
+            models[m] = inst
         end
     end
 end
@@ -1467,7 +1529,6 @@ local function unload()
 end
 ENV.__FTA_UNLOAD=unload
 
--- boot
 if keyVerified then state.unlocked=true; buildMainUI()
 else buildKeyUI() end
 
@@ -1498,7 +1559,6 @@ task.spawn(function()
         end
     end)
     scannerRemote=remotes:FindFirstChild("Scanner")
-    fireRemote   =remotes:FindFirstChild("Fire")
 end)
 
 track(LocalPlayer:GetAttributeChangedSignal("InRun"):Connect(resetRun))
