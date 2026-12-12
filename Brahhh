@@ -26,7 +26,7 @@ if ENV.__FTA_UNLOAD then pcall(ENV.__FTA_UNLOAD) end
 -- ════════════════════════════════════════════════════════════
 -- KEY SYSTEM
 -- ════════════════════════════════════════════════════════════
-local VALID_KEY    = "UNDC-9KX7-QP42-MZ85-LT63"
+local VALID_KEY    = "TEST24"
 local KEY_FILE     = "undocalls_final_key.txt"
 local DISCORD_LINK = "https://discord.gg/AUqu8YvHRw"
 local keyVerified  = false
@@ -902,49 +902,441 @@ local function buildMainUI()
 end
 
 -- ════════════════════════════════════════════════════════════
--- KEY UI
+-- GHOST-FREQUENCY KEY UI  (fully rebuilt)
 -- ════════════════════════════════════════════════════════════
 local function buildKeyUI()
-    local pg=LocalPlayer:WaitForChild("PlayerGui")
-    local old=pg:FindFirstChild("UndocallsKey"); if old then old:Destroy() end
-    local keyGui=Instance.new("ScreenGui"); keyGui.Name="UndocallsKey"; keyGui.ResetOnSpawn=false; keyGui.DisplayOrder=999999; keyGui.Parent=pg
+    local pg = LocalPlayer:WaitForChild("PlayerGui")
+    local old = pg:FindFirstChild("UndocallsKey"); if old then old:Destroy() end
 
-    local kf=Instance.new("Frame"); kf.Size=UDim2.fromOffset(400,220); kf.Position=UDim2.new(0.5,-200,0.5,-110); kf.BackgroundColor3=THEME.BG; kf.Parent=keyGui
-    Instance.new("UICorner",kf).CornerRadius=UDim.new(0,12)
-    local ks=Instance.new("UIStroke",kf); ks.Color=THEME.Red; ks.Thickness=2
+    -- ── palette ────────────────────────────────────────────
+    local GHOST = {
+        Void      = Color3.fromRGB(6, 8, 12),
+        Abyss     = Color3.fromRGB(10, 14, 22),
+        Glass     = Color3.fromRGB(18, 24, 34),
+        Cyan      = Color3.fromRGB(80, 220, 255),
+        CyanDim   = Color3.fromRGB(40, 130, 170),
+        Violet    = Color3.fromRGB(150, 90, 255),
+        VioletDim = Color3.fromRGB(80, 50, 150),
+        Bone      = Color3.fromRGB(226, 234, 240),
+        Blood     = Color3.fromRGB(240, 40, 90),
+        Signal    = Color3.fromRGB(0, 255, 190),
+    }
 
-    local kimg=Instance.new("ImageLabel"); kimg.Size=UDim2.fromOffset(60,60); kimg.Position=UDim2.new(0.5,-30,0,20); kimg.BackgroundTransparency=1; kimg.Image=HEADER_IMAGE; kimg.Parent=kf
-    Instance.new("UICorner",kimg).CornerRadius=UDim.new(1,0)
+    local keyGui = Instance.new("ScreenGui")
+    keyGui.Name = "UndocallsKey"
+    keyGui.ResetOnSpawn = false
+    keyGui.DisplayOrder = 999999
+    keyGui.IgnoreGuiInset = true
+    keyGui.Parent = pg
 
-    local ktitle=Instance.new("TextLabel"); ktitle.Size=UDim2.new(1,0,0,30); ktitle.Position=UDim2.new(0,0,0,85); ktitle.BackgroundTransparency=1; ktitle.Text="UNDOCALLS KEY SYSTEM"; ktitle.Font=Enum.Font.GothamBold; ktitle.TextSize=16; ktitle.TextColor3=THEME.Text; ktitle.Parent=kf
+    -- ── backdrop (blur veil) ───────────────────────────────
+    local veil = Instance.new("Frame")
+    veil.Size = UDim2.fromScale(1,1)
+    veil.BackgroundColor3 = Color3.new(0,0,0)
+    veil.BackgroundTransparency = 1
+    veil.BorderSizePixel = 0
+    veil.Parent = keyGui
+    TweenService:Create(veil, TweenInfo.new(0.5), { BackgroundTransparency = 0.35 }):Play()
 
-    local kbox=Instance.new("TextBox"); kbox.Size=UDim2.new(0.8,0,0,38); kbox.Position=UDim2.new(0.1,0,0,120); kbox.BackgroundColor3=THEME.Panel; kbox.Text=""; kbox.PlaceholderText="UNDC-XXXX-XXXX..."; kbox.TextColor3=THEME.Text; kbox.Font=Enum.Font.Gotham; kbox.Parent=kf
-    Instance.new("UICorner",kbox).CornerRadius=UDim.new(0,6)
-    local kbs=Instance.new("UIStroke",kbox); kbs.Color=THEME.ToggleOff; kbs.Thickness=1
+    -- ── background ghost-grid (moving scanlines) ──────────
+    local grid = Instance.new("Frame")
+    grid.Size = UDim2.fromScale(1,1)
+    grid.BackgroundTransparency = 1
+    grid.ClipsDescendants = true
+    grid.Parent = keyGui
 
-    local submit=Instance.new("TextButton"); submit.Size=UDim2.new(0.38,0,0,38); submit.Position=UDim2.new(0.1,0,0,170); submit.BackgroundColor3=THEME.Red; submit.Text="Submit"; submit.TextColor3=THEME.Text; submit.Font=Enum.Font.GothamBold; submit.Parent=kf
-    Instance.new("UICorner",submit).CornerRadius=UDim.new(0,6)
-
-    local getKey=Instance.new("TextButton"); getKey.Size=UDim2.new(0.38,0,0,38); getKey.Position=UDim2.new(0.52,0,0,170); getKey.BackgroundColor3=THEME.Panel; getKey.Text="Get Key"; getKey.TextColor3=THEME.Text; getKey.Font=Enum.Font.GothamBold; getKey.Parent=kf
-    Instance.new("UICorner",getKey).CornerRadius=UDim.new(0,6)
-    local gks=Instance.new("UIStroke",getKey); gks.Color=THEME.Red; gks.Thickness=1
-
-    getKey.MouseEnter:Connect(function() TweenService:Create(getKey,TweenInfo.new(0.2),{BackgroundColor3=THEME.Red}):Play() end)
-    getKey.MouseLeave:Connect(function() TweenService:Create(getKey,TweenInfo.new(0.2),{BackgroundColor3=THEME.Panel}):Play() end)
-    getKey.MouseButton1Click:Connect(function()
-        if setclipboard then pcall(function() setclipboard(DISCORD_LINK) end) end
-        pcall(StarterGui.SetCore,StarterGui,"SendNotification",{Title="Discord Copied",Text="Paste: "..DISCORD_LINK,Duration=8})
+    for i = 1, 18 do
+        local line = Instance.new("Frame")
+        line.Size = UDim2.new(1, 0, 0, 1)
+        line.Position = UDim2.new(0, 0, i / 18, 0)
+        line.BackgroundColor3 = GHOST.Cyan
+        line.BackgroundTransparency = 0.9
+        line.BorderSizePixel = 0
+        line.Parent = grid
+    end
+    -- vertical drift
+    task.spawn(function()
+        while keyGui.Parent do
+            local t0 = os.clock()
+            RunService.RenderStepped:Wait()
+            for _, c in ipairs(grid:GetChildren()) do
+                if c:IsA("Frame") then
+                    local p = c.Position.Y.Scale + 0.0008
+                    if p > 1 then p = 0 end
+                    c.Position = UDim2.new(0, 0, p, 0)
+                end
+            end
+        end
     end)
-    submit.MouseButton1Click:Connect(function()
-        if kbox.Text==VALID_KEY then
-            state.unlocked=true
-            pcall(function() if writefile then writefile(KEY_FILE,VALID_KEY) end end)
-            keyGui:Destroy()
-            pcall(StarterGui.SetCore,StarterGui,"SendNotification",{Title="✓ Key Accepted",Text="Welcome to Undocalls.",Duration=3})
-            buildMainUI()
+
+    -- ── root card ──────────────────────────────────────────
+    local card = Instance.new("Frame")
+    card.Size = UDim2.fromOffset(480, 300)
+    card.Position = UDim2.new(0.5, -240, 0.5, -150)
+    card.BackgroundColor3 = GHOST.Abyss
+    card.BackgroundTransparency = 1
+    card.BorderSizePixel = 0
+    card.ClipsDescendants = false
+    card.Parent = keyGui
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 18)
+
+    -- pop-in
+    card.Size = UDim2.fromOffset(0, 0)
+    TweenService:Create(card, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+        { Size = UDim2.fromOffset(480, 300), BackgroundTransparency = 0 }):Play()
+
+    -- ── animated LED ring (multiple offset strokes) ───────
+    local ringHolder = Instance.new("Frame")
+    ringHolder.Size = UDim2.new(1, 30, 1, 30)
+    ringHolder.Position = UDim2.fromOffset(-15, -15)
+    ringHolder.BackgroundTransparency = 1
+    ringHolder.Parent = card
+    Instance.new("UICorner", ringHolder).CornerRadius = UDim.new(0, 22)
+
+    local rings = {}
+    local ringColors = { GHOST.Cyan, GHOST.Violet, GHOST.Signal, GHOST.Blood }
+    for i = 1, 4 do
+        local s = Instance.new("UIStroke")
+        s.Color = ringColors[i]
+        s.Thickness = 2
+        s.Transparency = 0.4 + (i * 0.1)
+        s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        s.Parent = ringHolder
+
+        local grad = Instance.new("UIGradient")
+        grad.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0.0, ringColors[i]),
+            ColorSequenceKeypoint.new(0.4, Color3.new(1,1,1)),
+            ColorSequenceKeypoint.new(0.6, ringColors[i]),
+            ColorSequenceKeypoint.new(1.0, ringColors[i]),
+        })
+        grad.Rotation = 0
+        grad.Parent = s
+        rings[i] = { stroke = s, grad = grad, baseThick = 2, phase = i * 0.7 }
+    end
+
+    -- pulse + rotate
+    task.spawn(function()
+        local t = 0
+        while card.Parent do
+            local dt = RunService.Heartbeat:Wait()
+            t = t + dt
+            for i, r in ipairs(rings) do
+                r.grad.Rotation = (t * 90 + i * 90) % 360
+                local pulse = 0.5 + 0.5 * math.sin(t * 2.5 + r.phase)
+                r.stroke.Thickness = r.baseThick + pulse * 1.6
+                r.stroke.Transparency = 0.55 - pulse * 0.35
+            end
+        end
+    end)
+
+    -- ── corner notches (ghost runes) ──────────────────────
+    local function notch(xP, yP, rx, ry)
+        local n = Instance.new("Frame")
+        n.Size = UDim2.fromOffset(20, 2)
+        n.Position = UDim2.new(xP, 0, yP, 0)
+        n.AnchorPoint = Vector2.new(rx, ry)
+        n.BackgroundColor3 = GHOST.Cyan
+        n.BorderSizePixel = 0
+        n.Parent = card
+        Instance.new("UICorner", n).CornerRadius = UDim.new(1,0)
+
+        local t = TweenService:Create(n, TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+            { BackgroundColor3 = GHOST.Violet, Size = UDim2.fromOffset(34, 2) })
+        t:Play()
+    end
+    notch(0, 0, 0, 0)
+    notch(1, 0, 1, 0)
+    notch(0, 1, 0, 1)
+    notch(1, 1, 1, 1)
+
+    -- ── header band ────────────────────────────────────────
+    local header = Instance.new("Frame")
+    header.Size = UDim2.new(1, -40, 0, 74)
+    header.Position = UDim2.fromOffset(20, 20)
+    header.BackgroundColor3 = GHOST.Glass
+    header.BackgroundTransparency = 0.15
+    header.BorderSizePixel = 0
+    header.Parent = card
+    Instance.new("UICorner", header).CornerRadius = UDim.new(0, 12)
+
+    local headStroke = Instance.new("UIStroke")
+    headStroke.Color = GHOST.CyanDim
+    headStroke.Thickness = 1
+    headStroke.Transparency = 0.3
+    headStroke.Parent = header
+
+    -- ghost sigil
+    local sigil = Instance.new("ImageLabel")
+    sigil.Size = UDim2.fromOffset(46, 46)
+    sigil.Position = UDim2.fromOffset(14, 14)
+    sigil.BackgroundTransparency = 1
+    sigil.Image = HEADER_IMAGE
+    sigil.ImageColor3 = GHOST.Cyan
+    sigil.Parent = header
+    Instance.new("UICorner", sigil).CornerRadius = UDim.new(1,0)
+    TweenService:Create(sigil, TweenInfo.new(2.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+        { ImageColor3 = GHOST.Violet }):Play()
+
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, -80, 0, 22)
+    title.Position = UDim2.fromOffset(70, 14)
+    title.BackgroundTransparency = 1
+    title.Text = "GHOST // FREQUENCY"
+    title.Font = Enum.Font.GothamBlack
+    title.TextSize = 16
+    title.TextColor3 = GHOST.Bone
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.Parent = header
+
+    local subtitle = Instance.new("TextLabel")
+    subtitle.Size = UDim2.new(1, -80, 0, 16)
+    subtitle.Position = UDim2.fromOffset(70, 38)
+    subtitle.BackgroundTransparency = 1
+    subtitle.Text = "UNDOCALLS · ACCESS TERMINAL v2"
+    subtitle.Font = Enum.Font.Code
+    subtitle.TextSize = 11
+    subtitle.TextColor3 = GHOST.CyanDim
+    subtitle.TextXAlignment = Enum.TextXAlignment.Left
+    subtitle.Parent = header
+
+    -- status LED on right
+    local led = Instance.new("Frame")
+    led.Size = UDim2.fromOffset(10, 10)
+    led.Position = UDim2.new(1, -26, 0, 16)
+    led.BackgroundColor3 = GHOST.Blood
+    led.BorderSizePixel = 0
+    led.Parent = header
+    Instance.new("UICorner", led).CornerRadius = UDim.new(1,0)
+    task.spawn(function()
+        while led.Parent do
+            local a = 0.4 + 0.6 * (0.5 + 0.5*math.sin(os.clock()*5))
+            led.BackgroundTransparency = 1 - a
+            RunService.Heartbeat:Wait()
+        end
+    end)
+
+    local ledTxt = Instance.new("TextLabel")
+    ledTxt.Size = UDim2.fromOffset(80, 12)
+    ledTxt.Position = UDim2.new(1, -110, 0, 14)
+    ledTxt.BackgroundTransparency = 1
+    ledTxt.Text = "SIGNAL: LOST"
+    ledTxt.Font = Enum.Font.Code
+    ledTxt.TextSize = 10
+    ledTxt.TextColor3 = GHOST.Blood
+    ledTxt.TextXAlignment = Enum.TextXAlignment.Right
+    ledTxt.Parent = header
+
+    -- ── input chamber ─────────────────────────────────────
+    local chamber = Instance.new("Frame")
+    chamber.Size = UDim2.new(1, -40, 0, 66)
+    chamber.Position = UDim2.fromOffset(20, 112)
+    chamber.BackgroundColor3 = GHOST.Void
+    chamber.BackgroundTransparency = 0.1
+    chamber.BorderSizePixel = 0
+    chamber.Parent = card
+    Instance.new("UICorner", chamber).CornerRadius = UDim.new(0, 10)
+
+    local chamberStroke = Instance.new("UIStroke")
+    chamberStroke.Color = GHOST.CyanDim
+    chamberStroke.Thickness = 1
+    chamberStroke.Transparency = 0.5
+    chamber.Parent = chamber
+
+    -- animated scanning glow line inside chamber
+    local scan = Instance.new("Frame")
+    scan.Size = UDim2.new(0, 90, 1, -6)
+    scan.Position = UDim2.new(0, -90, 0, 3)
+    scan.BackgroundColor3 = GHOST.Cyan
+    scan.BackgroundTransparency = 0.75
+    scan.BorderSizePixel = 0
+    scan.Parent = chamber
+    Instance.new("UICorner", scan).CornerRadius = UDim.new(0, 8)
+    task.spawn(function()
+        while chamber.Parent do
+            local t = TweenService:Create(scan, TweenInfo.new(2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+                { Position = UDim2.new(1, 90, 0, 3) })
+            t:Play(); t.Completed:Wait()
+            scan.Position = UDim2.new(0, -90, 0, 3)
+        end
+    end)
+
+    local prefix = Instance.new("TextLabel")
+    prefix.Size = UDim2.fromOffset(60, 1)
+    prefix.Position = UDim2.fromOffset(14, 0)
+    prefix.Size = UDim2.new(0, 60, 1, 0)
+    prefix.BackgroundTransparency = 1
+    prefix.Text = "KEY ▸"
+    prefix.Font = Enum.Font.Code
+    prefix.TextSize = 16
+    prefix.TextColor3 = GHOST.Cyan
+    prefix.TextXAlignment = Enum.TextXAlignment.Left
+    prefix.Parent = chamber
+
+    local kbox = Instance.new("TextBox")
+    kbox.Size = UDim2.new(1, -80, 1, 0)
+    kbox.Position = UDim2.fromOffset(76, 0)
+    kbox.BackgroundTransparency = 1
+    kbox.Text = ""
+    kbox.PlaceholderText = "ENTER ACCESS CODE…"
+    kbox.PlaceholderColor3 = GHOST.CyanDim
+    kbox.TextColor3 = GHOST.Signal
+    kbox.Font = Enum.Font.Code
+    kbox.TextSize = 17
+    kbox.TextXAlignment = Enum.TextXAlignment.Left
+    kbox.ClearTextOnFocus = false
+    kbox.Parent = chamber
+
+    -- ── button row ────────────────────────────────────────
+    local btnRow = Instance.new("Frame")
+    btnRow.Size = UDim2.new(1, -40, 0, 48)
+    btnRow.Position = UDim2.fromOffset(20, 190)
+    btnRow.BackgroundTransparency = 1
+    btnRow.Parent = card
+
+    local function makeGhostButton(parent, text, accent, xPos, width, onClick)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(width, -10, 1, 0)
+        b.Position = UDim2.new(xPos, 0, 0, 0)
+        b.BackgroundColor3 = GHOST.Glass
+        b.BackgroundTransparency = 0.15
+        b.BorderSizePixel = 0
+        b.Text = ""
+        b.AutoButtonColor = false
+        b.Parent = parent
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 10)
+
+        local s = Instance.new("UIStroke")
+        s.Color = accent
+        s.Thickness = 1.5
+        s.Transparency = 0.2
+        s.Parent = b
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.fromScale(1,1)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = text
+        lbl.Font = Enum.Font.GothamBlack
+        lbl.TextSize = 13
+        lbl.TextColor3 = accent
+        lbl.Parent = b
+
+        -- hover
+        b.MouseEnter:Connect(function()
+            TweenService:Create(b, TweenInfo.new(0.18), { BackgroundTransparency = 0 }):Play()
+            TweenService:Create(s, TweenInfo.new(0.18), { Transparency = 0, Thickness = 2 }):Play()
+            TweenService:Create(lbl, TweenInfo.new(0.18), { TextColor3 = Color3.new(1,1,1) }):Play()
+        end)
+        b.MouseLeave:Connect(function()
+            TweenService:Create(b, TweenInfo.new(0.18), { BackgroundTransparency = 0.15 }):Play()
+            TweenService:Create(s, TweenInfo.new(0.18), { Transparency = 0.2, Thickness = 1.5 }):Play()
+            TweenService:Create(lbl, TweenInfo.new(0.18), { TextColor3 = accent }):Play()
+        end)
+
+        if onClick then b.MouseButton1Click:Connect(onClick) end
+        return b, lbl
+    end
+
+    -- copy discord
+    makeGhostButton(btnRow, "◇  GET KEY", GHOST.Violet, 0, 0.5, function()
+        if setclipboard then pcall(function() setclipboard(DISCORD_LINK) end) end
+        pcall(StarterGui.SetCore, StarterGui, "SendNotification",
+            { Title = "Copied", Text = "Discord link on clipboard.", Duration = 4 })
+    end)
+
+    local submitBtn, submitLbl = makeGhostButton(btnRow, "⟢  UNLOCK", GHOST.Signal, 0.5, 0.5, nil)
+
+    -- ── decrypt / unlock logic ────────────────────────────
+    local attemptFail = function()
+        -- glitch shake
+        local ox = card.Position
+        for i = 1, 6 do
+            card.Position = ox + UDim2.fromOffset(math.random(-6,6), math.random(-3,3))
+            task.wait(0.03)
+        end
+        card.Position = ox
+        TweenService:Create(chamberStroke, TweenInfo.new(0.15), { Color = GHOST.Blood, Transparency = 0 }):Play()
+        task.delay(0.4, function()
+            TweenService:Create(chamberStroke, TweenInfo.new(0.4), { Color = GHOST.CyanDim, Transparency = 0.5 }):Play()
+        end)
+        pcall(StarterGui.SetCore, StarterGui, "SendNotification",
+            { Title = "✗ SIGNAL REJECTED", Text = "Invalid code. Join Discord.", Duration = 4 })
+        kbox.Text = ""
+    end
+
+    local attemptOk = function()
+        -- success sequence
+        TweenService:Create(chamberStroke, TweenInfo.new(0.2), { Color = GHOST.Signal, Transparency = 0, Thickness = 3 }):Play()
+        for _, r in ipairs(rings) do
+            TweenService:Create(r.stroke, TweenInfo.new(0.3), { Color = GHOST.Signal, Transparency = 0 }):Play()
+        end
+        TweenService:Create(ledTxt, TweenInfo.new(0.2), { Text = "SIGNAL: LOCKED", TextColor3 = GHOST.Signal }):Play()
+        TweenService:Create(led,     TweenInfo.new(0.2), { BackgroundColor3 = GHOST.Signal }):Play()
+
+        task.wait(0.35)
+        TweenService:Create(card, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+            { Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1 }):Play()
+        TweenService:Create(veil, TweenInfo.new(0.45), { BackgroundTransparency = 1 }):Play()
+        task.wait(0.5)
+
+        state.unlocked = true
+        pcall(function() if writefile then writefile(KEY_FILE, VALID_KEY) end end)
+        keyGui:Destroy()
+        pcall(StarterGui.SetCore, StarterGui, "SendNotification",
+            { Title = "✓ ACCESS GRANTED", Text = "Welcome to Undocalls.", Duration = 3 })
+        buildMainUI()
+    end
+
+    submitBtn.MouseButton1Click:Connect(function()
+        if kbox.Text == VALID_KEY then
+            submitLbl.Text = "◈  DECRYPTING…"
+            submitLbl.TextColor3 = Color3.new(1,1,1)
+            task.wait(0.6)
+            attemptOk()
         else
-            pcall(StarterGui.SetCore,StarterGui,"SendNotification",{Title="✗ Wrong Key",Text="Join Discord to get one.",Duration=4})
-            kbox.Text=""
+            attemptFail()
+        end
+    end)
+
+    -- enter to submit
+    kbox.FocusLost:Connect(function(enter)
+        if enter and kbox.Text == VALID_KEY then
+            submitLbl.Text = "◈  DECRYPTING…"
+            submitLbl.TextColor3 = Color3.new(1,1,1)
+            task.wait(0.6)
+            attemptOk()
+        elseif enter and kbox.Text ~= "" then
+            attemptFail()
+        end
+    end)
+
+    -- ── footer status bar ─────────────────────────────────
+    local footer = Instance.new("Frame")
+    footer.Size = UDim2.new(1, -40, 0, 24)
+    footer.Position = UDim2.new(0, 20, 1, -32)
+    footer.BackgroundTransparency = 1
+    footer.Parent = card
+
+    local footLbl = Instance.new("TextLabel")
+    footLbl.Size = UDim2.fromScale(1, 1)
+    footLbl.BackgroundTransparency = 1
+    footLbl.Text = "░▒▓  SECURE TERMINAL  //  BUILD 24.11  ▓▒░"
+    footLbl.Font = Enum.Font.Code
+    footLbl.TextSize = 10
+    footLbl.TextColor3 = GHOST.CyanDim
+    footLbl.TextXAlignment = Enum.TextXAlignment.Center
+    footLbl.Parent = footer
+
+    -- footer glitch flicker
+    task.spawn(function()
+        while footLbl.Parent do
+            task.wait(math.random(3, 8))
+            local orig = footLbl.Text
+            footLbl.Text = "█▓▒  " .. string.rep("▒", math.random(3, 6)) .. "  ▒▓█"
+            footLbl.TextColor3 = GHOST.Violet
+            task.wait(0.06)
+            footLbl.Text = orig
+            footLbl.TextColor3 = GHOST.CyanDim
         end
     end)
 end
