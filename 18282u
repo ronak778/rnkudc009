@@ -2031,8 +2031,14 @@ local function runMainScript()
                 candidates[#candidates + 1] = h
             end
         end
-        candidates[#candidates + 1] = game:GetService("CoreGui")
-        candidates[#candidates + 1] = LocalPlayer:WaitForChild("PlayerGui")
+        local okCG, cg = pcall(function() return game:GetService("CoreGui") end)
+        if okCG and cg then
+            candidates[#candidates + 1] = cg
+        end
+        local okPG, pg = pcall(function() return LocalPlayer:WaitForChild("PlayerGui", 5) end)
+        if okPG and pg then
+            candidates[#candidates + 1] = pg
+        end
         for _, parent in ipairs(candidates) do
             local ok = pcall(function()
                 inst.Parent = parent
@@ -3358,21 +3364,24 @@ local function buildKeyUI()
         setStatus("•  KEY SENT TO DISCORD", RED_LIGHT)
     end)
 
-        enterBtn.Hit.MouseButton1Click:Connect(function()
+            enterBtn.Hit.MouseButton1Click:Connect(function()
         local entered = box.Text
         if entered == VALID_KEY then
             setStatus("•  VERIFIED", GREEN)
             tw(ledGrad, 0.35, { Color = LED_SUCCESS })
             tw(glow, 0.35, { ImageTransparency = 0.7 })
-            task.wait(0.55)
-            saveVerification()
+            task.wait(0.35)
+            print("[FTA] launching main script...")
             local okRun, errRun = pcall(runMainScript)
             if okRun then
-                pcall(function() keyGui:Destroy() end)
+                saveVerification()
+                if keyGui then pcall(function() keyGui:Destroy() end) end
             else
-                setStatus("•  LAUNCH FAILED (check console)", RED_FAIL)
+                local msg = tostring(errRun)
+                local line = msg:match("^[^\n]+") or msg
+                setStatus("•  ERR: " .. line:sub(1, 50), RED_FAIL)
                 tw(ledGrad, 0.3, { Color = LED_FAIL })
-                warn("[FTA] launch error:", tostring(errRun))
+                warn("[FTA] launch error:", msg)
             end
         else
             setStatus("•  INVALID KEY", RED_FAIL)
