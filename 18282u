@@ -2209,6 +2209,7 @@ local function runMainScript()
         gui.ResetOnSpawn = false
         gui.DisplayOrder = 999
         gui.IgnoreGuiInset = true
+        gui.Enabled = true
 
         local panel = Instance.new("Frame")
         panel.Name = "Panel"
