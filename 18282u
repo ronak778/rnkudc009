@@ -1,7 +1,7 @@
 --[[
   FindTheAnomaly.lua  -  Roblox LocalScript for an executor. One file, no dependencies.
   Wrapped in Ghost Key System.
-  Final polished build — rectangle panel with category rail, toggles, avatar.
+  Final polished build — rectangle panel with category rail, toGgles, avatar.
 ]]
 
 local Players           = game:GetService("Players")
