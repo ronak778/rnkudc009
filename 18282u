@@ -23,7 +23,7 @@ if ENV.__FTA_UNLOAD then pcall(ENV.__FTA_UNLOAD) end
 -- ════════════════════════════════════════════════════════════
 -- KEY SYSTEM CONFIG
 -- ════════════════════════════════════════════════════════════
-local VALID_KEY    = "b6ab0d2e-8b75-4983-9d7c-85e3d4500fdf"
+local VALID_KEY    = "JkYjwqhwcnftu140yPtfWstm4L256JRP"
 local KEY_FILE     = "undocalls_final_key.txt"
 local DISCORD_LINK = "https://discord.gg/AUqu8YvHRw"
 
