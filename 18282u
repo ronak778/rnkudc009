@@ -1,7 +1,6 @@
 --[[
-  FindTheAnomaly.lua  -  Roblox LocalScript for an executor. One file, no dependencies.
-  Wrapped in Ghost Key System.
-  Final polished build — rectangle panel with category rail, toGgles, avatar.
+  FindTheAnomaly.lua  -  Roblox LocalScript for an executor.
+  Final build — rectangle panel, category rail, toggles, avatar. Save-first launch flow.
 ]]
 
 local Players           = game:GetService("Players")
@@ -19,9 +18,6 @@ local LocalPlayer = Players.LocalPlayer
 local ENV = (getgenv and getgenv()) or _G
 if ENV.__FTA_UNLOAD then pcall(ENV.__FTA_UNLOAD) end
 
--- ════════════════════════════════════════════════════════════
--- KEY SYSTEM CONFIG
--- ════════════════════════════════════════════════════════════
 local VALID_KEY    = "wOhaOb17zvlf9TerY90oCX5npHYGfU2E"
 local KEY_FILE     = "undocalls_final_key.txt"
 local DISCORD_LINK = "https://discord.gg/AUqu8YvHRw"
@@ -47,169 +43,120 @@ local function isSaved()
 end
 
 local function saveVerification()
-    if not canFS then return end
-    pcall(writefile, KEY_FILE, hashKey(VALID_KEY))
+    if not canFS then return false end
+    local ok = pcall(writefile, KEY_FILE, hashKey(VALID_KEY))
+    return ok
+end
+
+-- Show a fixed error toast that can't be missed.
+local function toastError(msg)
+    pcall(function()
+        local parent = (gethui and gethui()) or game:GetService("CoreGui")
+        local sg = Instance.new("ScreenGui")
+        sg.Name = "FTA_ERR"
+        sg.DisplayOrder = 2147483647
+        sg.ResetOnSpawn = false
+        sg.IgnoreGuiInset = true
+        sg.Parent = parent
+        local f = Instance.new("Frame")
+        f.Size = UDim2.fromOffset(420, 120)
+        f.Position = UDim2.new(0.5, -210, 0, 40)
+        f.BackgroundColor3 = Color3.fromRGB(30, 10, 16)
+        f.BorderSizePixel = 0
+        f.Parent = sg
+        Instance.new("UICorner", f).CornerRadius = UDim.new(0, 10)
+        local s = Instance.new("UIStroke")
+        s.Color = Color3.fromRGB(255, 88, 106)
+        s.Thickness = 2
+        s.Parent = f
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, -24, 1, -24)
+        lbl.Position = UDim2.fromOffset(12, 12)
+        lbl.BackgroundTransparency = 1
+        lbl.Font = Enum.Font.Code
+        lbl.TextSize = 12
+        lbl.TextColor3 = Color3.fromRGB(255, 200, 210)
+        lbl.TextWrapped = true
+        lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.TextYAlignment = Enum.TextYAlignment.Top
+        lbl.Text = "[FTA] " .. tostring(msg)
+        lbl.Parent = f
+        task.delay(12, function() pcall(function() sg:Destroy() end) end)
+    end)
 end
 
 -- ════════════════════════════════════════════════════════════
--- MAIN SCRIPT LOGIC (FindTheAnomaly-10)
+-- MAIN SCRIPT LOGIC
 -- ════════════════════════════════════════════════════════════
 local function runMainScript()
-    if ENV.__FTA_UNLOAD then
-        pcall(ENV.__FTA_UNLOAD)
-    end
+    print("[FTA] === runMainScript entered ===")
+    if ENV.__FTA_UNLOAD then pcall(ENV.__FTA_UNLOAD) end
 
-    ---------------------------------------------------------------- config
     local CONFIG = {
-        RunsName = "Runs",
-        RemotesName = "Remotes",
-        FireName = "Fire",
-        TagLiveFeed = "LiveFeed",
-        TagNearSound = "NearSound",
-        NotebookName = "Notebook",
-        NotebookInkName = "Ink",
-        NotebookAttr = "NameWrite",
+        RunsName = "Runs", RemotesName = "Remotes", FireName = "Fire",
+        TagLiveFeed = "LiveFeed", TagNearSound = "NearSound",
+        NotebookName = "Notebook", NotebookInkName = "Ink", NotebookAttr = "NameWrite",
         MarkerReasons = { LiveGui = "LiveFeed", NearEq = "Whisper", NameGui = "NameNotebook" },
         TorsoNames = { "Torso", "UpperTorso" },
         LegNames = { "Left Leg", "Right Leg", "LeftUpperLeg", "RightUpperLeg" },
         ArmNames = { "Left Arm", "Right Arm" },
-
-        Detect = { Tags = true, Physical = true, Movement = true, Watcher = true, Hover = true,
-            IdProbe = true, Crowd = true, Joints = true },
-
-        ArmMaxY = 2.5,
-        HeadMaxXY = 2,
-        LegHiddenTransparency = 0.9,
-        LegHiddenTorsoMax = 0.5,
-        TranslucentMin = 0.15,
-        AbsoluteTranslucent = false,
-        HeadTorsoMaxDeg = 100,
-        WaistMaxDeg = 75,
-
-        HoverDelta = 0.75,
-        FacingDeg = 20,
-        FacingHoldSec = 3,
-
-        MoveWindowSec = 2,
-        SampleInterval = 0.1,
-        MoveStuds = 1.5,
-        TeleportStuds = 10,
-        AssumedMaxSpeed = 24,
-        WarmupSec = 1.5,
-        FlagHoldSec = 6,
-
-        AnomalyInfoName = "AnomalyInfo",
-        MinPeers = 4,
-        SizeRelTol = 0.20,
-        SizeAbsTol = 0.06,
-        TranspAbsTol = 0.12,
-        JointRelTol = 0.25,
-        JointAbsTol = 0.06,
-        NeckAbsTol = 0.22,
-        PoseDeltaDeg = 60,
-        PoseMinDeg = 70,
-        FaceShareMin = 0.6,
-        TwitchDeg = 25,
-        TwitchCount = 3,
-        TwitchWindowSec = 1.5,
-        SnapDeg = 45,
-        MirrorCamDeg = 30,
-        MirrorRatio = 0.5,
-        UnseenTurnDeg = 25,
-        SeatSignShare = 0.75,
-        SeatFlipMin = 0.5,
-        PropFlipMin = 0.5,
-        BaselineSec = 3,
-        BaseSizeTol = 0.10,
-        BaseSizeAbs = 0.05,
-        BaseTranspTol = 0.15,
-        BaseJointTol = 0.06,
-        AddedClasses = {
-            Part = true, MeshPart = true, UnionOperation = true, WedgePart = true, Decal = true, Texture = true,
+        Detect = { Tags = true, Physical = true, Movement = true, Watcher = true, Hover = true, IdProbe = true, Crowd = true, Joints = true },
+        ArmMaxY = 2.5, HeadMaxXY = 2, LegHiddenTransparency = 0.9, LegHiddenTorsoMax = 0.5,
+        TranslucentMin = 0.15, AbsoluteTranslucent = false, HeadTorsoMaxDeg = 100, WaistMaxDeg = 75,
+        HoverDelta = 0.75, FacingDeg = 20, FacingHoldSec = 3,
+        MoveWindowSec = 2, SampleInterval = 0.1, MoveStuds = 1.5, TeleportStuds = 10, AssumedMaxSpeed = 24, WarmupSec = 1.5, FlagHoldSec = 6,
+        AnomalyInfoName = "AnomalyInfo", MinPeers = 4, SizeRelTol = 0.20, SizeAbsTol = 0.06, TranspAbsTol = 0.12,
+        JointRelTol = 0.25, JointAbsTol = 0.06, NeckAbsTol = 0.22, PoseDeltaDeg = 60, PoseMinDeg = 70, FaceShareMin = 0.6,
+        TwitchDeg = 25, TwitchCount = 3, TwitchWindowSec = 1.5, SnapDeg = 45, MirrorCamDeg = 30, MirrorRatio = 0.5,
+        UnseenTurnDeg = 25, SeatSignShare = 0.75, SeatFlipMin = 0.5, PropFlipMin = 0.5,
+        BaselineSec = 3, BaseSizeTol = 0.10, BaseSizeAbs = 0.05, BaseTranspTol = 0.15, BaseJointTol = 0.06,
+        AddedClasses = { Part = true, MeshPart = true, UnionOperation = true, WedgePart = true, Decal = true, Texture = true,
             ParticleEmitter = true, PointLight = true, SpotLight = true, SurfaceLight = true, Beam = true,
-            Trail = true, Motor6D = true, Accessory = true, Smoke = true, Fire = true, Sparkles = true,
-        },
+            Trail = true, Motor6D = true, Accessory = true, Smoke = true, Fire = true, Sparkles = true },
         IgnoredNames = { NearEq = true, LiveGui = true, NameGui = true },
         AttrMarkers = { NoReflection = "NoReflection", ReflectLook = "ReflectionLook", ReflectFace = "ReflectionFace" },
-        CarHalfX = 44, CarHalfZ = 8,
-        MeshRelTol = 0.15, MeshAbsTol = 0.08,
-        DarkPoseDeg = 35, DarkStandStuds = 0.7,
-        MotionFloor = 0.5,
-        CloneColorTol = 0.06,
-        BaseColorTol = 0.05,
-        PaleLumHard = 0.25, PaleLumSoft = 0.15,
-        ScanRange = 20,
-        ScanHoldSec = 2.7,
-        ScanMaxPerWagon = 3,
-        ScanUnflagged = true,
-        LowLivesMinScore = 3,
-        ScanInterval = 0.25,
-        MaxSubjectDistance = 150,
-        MaxHighlights = 24,
-        ShotCooldown = 0.8,
-        ReshootSec = 3,
-        MaxShotsPerSubject = 3,
-        ShootWithoutLOS = true,
-
-        MinFamilies = 1,
-        TrustedAlone = { LiveFeed = true, NameNotebook = true },
-        ConfirmSec = 1.5,
-        RequireUnique = true,
-        TopMargin = 10,
-        StopOnDown = true,
-        ReasonScore = { Whisper = 1 },
+        CarHalfX = 44, CarHalfZ = 8, MeshRelTol = 0.15, MeshAbsTol = 0.08, DarkPoseDeg = 35, DarkStandStuds = 0.7,
+        MotionFloor = 0.5, CloneColorTol = 0.06, BaseColorTol = 0.05, PaleLumHard = 0.25, PaleLumSoft = 0.15,
+        ScanRange = 20, ScanHoldSec = 2.7, ScanMaxPerWagon = 3, ScanUnflagged = true, LowLivesMinScore = 3,
+        ScanInterval = 0.25, MaxSubjectDistance = 150, MaxHighlights = 24, ShotCooldown = 0.8, ReshootSec = 3,
+        MaxShotsPerSubject = 3, ShootWithoutLOS = true,
+        MinFamilies = 1, TrustedAlone = { LiveFeed = true, NameNotebook = true }, ConfirmSec = 1.5,
+        RequireUnique = true, TopMargin = 10, StopOnDown = true, ReasonScore = { Whisper = 1 },
         Family = {
             LiveFeed = "marker", NameNotebook = "marker", Whisper = "noise",
             LegsHidden = "physical", LongArm = "physical", BigHead = "physical",
             Translucent = "physical", HeadTurn = "physical", WaistTwist = "physical",
             Hover = "motion", Teleport = "motion", MovedUnseen = "motion",
-            WatcherFacing = "facing",
-            Twitch = "motion", Mirror = "motion", HeadSnap = "facing", Backwards = "pose",
-            ExtraArm = "physical", FaceOdd = "physical",
+            WatcherFacing = "facing", Twitch = "motion", Mirror = "motion", HeadSnap = "facing",
+            Backwards = "pose", ExtraArm = "physical", FaceOdd = "physical",
         },
     }
+    print("[FTA] config ok")
 
     local state = { esp = true, autoShoot = false, autoScan = false, minScore = 2, alive = true }
-
-    local models = {}
-    local notebooks = {}
-    local markers = {}
-    local trackers = {}
+    local models, notebooks, markers, trackers = {}, {}, {}, {}
     local shotInfo = setmetatable({}, { __mode = "k" })
-    local current = {}
-    local espObjects = {}
-    local conns = {}
-    local anomalyById = {}
-    local idHits = {}
-    local crowdInfo = {}
+    local current, espObjects, conns = {}, {}, {}
+    local anomalyById, idHits, crowdInfo = {}, {}, {}
     local baselines = setmetatable({}, { __mode = "k" })
     local lastRows = {}
     local scanResult = setmetatable({}, { __mode = "k" })
     local scanTried = setmetatable({}, { __mode = "k" })
     local scanBusy, scansDone, scanFails, scannerRemote = false, 0, 0, nil
     local eventName, parasite
-    local eventModels = {}
-    local preDark, darkFrozen = {}, false
+    local eventModels, preDark, darkFrozen = {}, {}, false
     local carCache = setmetatable({}, { __mode = "k" })
-
     local runsFolder, fireRemote, gui, espFolder, statusLabel
     local lastShot = 0
     local lastShotAt, lastShotEntry
 
-    local function log(...)
-        print("[FTA]", ...)
-    end
-
-    local function track(c)
-        conns[#conns + 1] = c
-        return c
-    end
+    local function log(...) print("[FTA]", ...) end
+    local function track(c) conns[#conns + 1] = c; return c end
 
     local function finite(v)
         local x, y, z = v.X, v.Y, v.Z
         return x == x and y == y and z == z and math.abs(x) < 1e6 and math.abs(y) < 1e6 and math.abs(z) < 1e6
     end
-
     local function angleBetweenDeg(a, b)
         local am, bm = a.Magnitude, b.Magnitude
         if am < 1e-6 or bm < 1e-6 then return nil end
@@ -217,23 +164,18 @@ local function runMainScript()
         if d > 1 then d = 1 elseif d < -1 then d = -1 end
         return math.deg(math.acos(d))
     end
-
     local function yawDiffDeg(a, b)
         local ah = math.sqrt(a.X * a.X + a.Z * a.Z)
         local bh = math.sqrt(b.X * b.X + b.Z * b.Z)
         if ah < 0.25 or bh < 0.25 then return nil end
-        local cross = a.X * b.Z - a.Z * b.X
-        local dot = a.X * b.X + a.Z * b.Z
-        return math.abs(math.deg(math.atan2(cross, dot)))
+        return math.abs(math.deg(math.atan2(a.X * b.Z - a.Z * b.X, a.X * b.X + a.Z * b.Z)))
     end
-
     local function aimDirection(origin, target)
         local d = target - origin
         local m = d.Magnitude
         if not (m > 1e-3) then return nil end
         return d / m
     end
-
     local function median(list)
         local n = #list
         if n == 0 then return nil end
@@ -243,43 +185,32 @@ local function runMainScript()
         if n % 2 == 1 then return c[(n + 1) / 2] end
         return (c[n / 2] + c[n / 2 + 1]) / 2
     end
-
     local function basePart(parent, name)
         local p = parent:FindFirstChild(name)
         if p and p:IsA("BasePart") then return p end
-        return nil
     end
-
     local function firstPart(parent, names)
         for i = 1, #names do
             local p = basePart(parent, names[i])
             if p then return p end
         end
-        return nil
     end
-
     local function maxTransparency(parent, names)
         local best, bestPart
         for i = 1, #names do
             local p = basePart(parent, names[i])
-            if p and (best == nil or p.Transparency > best) then
-                best, bestPart = p.Transparency, p
-            end
+            if p and (best == nil or p.Transparency > best) then best, bestPart = p.Transparency, p end
         end
         return best, bestPart
     end
-
     local function maxSizeY(parent, names)
         local best, bestPart
         for i = 1, #names do
             local p = basePart(parent, names[i])
-            if p and (best == nil or p.Size.Y > best) then
-                best, bestPart = p.Size.Y, p
-            end
+            if p and (best == nil or p.Size.Y > best) then best, bestPart = p.Size.Y, p end
         end
         return best, bestPart
     end
-
     local function tagPart(inst)
         local cur = inst
         for _ = 1, 4 do
@@ -287,24 +218,18 @@ local function runMainScript()
             if cur:IsA("BasePart") then return cur end
             cur = cur.Parent
         end
-        return nil
     end
-
     local function ownerNpcOf(inst)
         local cur = inst.Parent
         while cur do
             if models[cur] then return cur end
             cur = cur.Parent
         end
-        return nil
     end
-
     local function subjectPosition(s)
         if s:IsA("Model") then return s:GetPivot().Position
         elseif s:IsA("BasePart") then return s.Position end
-        return nil
     end
-
     local function trackerFor(model, now)
         local tr = trackers[model]
         if not tr then
@@ -321,9 +246,7 @@ local function runMainScript()
         local hrp = basePart(model, "HumanoidRootPart")
         if seat and hrp then return hrp.Position.Y - seat.Position.Y, seat, "seat" end
         if hum.Sit and hrp then return hrp.Position.Y, nil, "abs" end
-        return nil
     end
-
     local function measure(model)
         local m = {}
         local head = basePart(model, "Head")
@@ -332,65 +255,39 @@ local function runMainScript()
         if torso then m.torso, m.torsoT = torso, torso.Transparency end
         m.legT, m.legPart = maxTransparency(model, CONFIG.LegNames)
         m.armY, m.armPart = maxSizeY(model, CONFIG.ArmNames)
-        if m.head and m.torso then
-            m.yawHeadTorso = yawDiffDeg(m.head.CFrame.LookVector, m.torso.CFrame.LookVector)
-        end
+        if m.head and m.torso then m.yawHeadTorso = yawDiffDeg(m.head.CFrame.LookVector, m.torso.CFrame.LookVector) end
         local upper, lower = basePart(model, "UpperTorso"), basePart(model, "LowerTorso")
-        if upper and lower then
-            m.waistPart = upper
-            m.yawWaist = yawDiffDeg(upper.CFrame.LookVector, lower.CFrame.LookVector)
-        end
+        if upper and lower then m.waistPart = upper; m.yawWaist = yawDiffDeg(upper.CFrame.LookVector, lower.CFrame.LookVector) end
         return m
     end
-
     local function classify(m)
         local out = {}
-        local function flag(reason, score, part)
-            out[#out + 1] = { reason = reason, score = score, part = part }
-        end
-        if m.legT and m.legT >= CONFIG.LegHiddenTransparency and (m.torsoT or 0) < CONFIG.LegHiddenTorsoMax then
-            flag("LegsHidden", 2, m.legPart)
-        end
+        local function flag(reason, score, part) out[#out + 1] = { reason = reason, score = score, part = part } end
+        if m.legT and m.legT >= CONFIG.LegHiddenTransparency and (m.torsoT or 0) < CONFIG.LegHiddenTorsoMax then flag("LegsHidden", 2, m.legPart) end
         if m.armY and m.armY > CONFIG.ArmMaxY then flag("LongArm", 2, m.armPart) end
-        if m.headSize and (m.headSize.X > CONFIG.HeadMaxXY + 1e-3 or m.headSize.Y > CONFIG.HeadMaxXY + 1e-3) then
-            flag("BigHead", 2, m.head)
-        end
-        if CONFIG.AbsoluteTranslucent
-            and ((m.headT and m.headT >= CONFIG.TranslucentMin) or (m.torsoT and m.torsoT >= CONFIG.TranslucentMin))
-        then
-            flag("Translucent", 2, m.head or m.torso)
-        end
+        if m.headSize and (m.headSize.X > CONFIG.HeadMaxXY + 1e-3 or m.headSize.Y > CONFIG.HeadMaxXY + 1e-3) then flag("BigHead", 2, m.head) end
+        if CONFIG.AbsoluteTranslucent and ((m.headT and m.headT >= CONFIG.TranslucentMin) or (m.torsoT and m.torsoT >= CONFIG.TranslucentMin)) then flag("Translucent", 2, m.head or m.torso) end
         if m.yawHeadTorso and m.yawHeadTorso > CONFIG.HeadTorsoMaxDeg then flag("HeadTurn", 2, m.head) end
         if m.yawWaist and m.yawWaist > CONFIG.WaistMaxDeg then flag("WaistTwist", 2, m.waistPart) end
         return out
     end
 
     local RIG_PART = {}
-    for _, nm in ipairs({
-        "Head", "Torso", "HumanoidRootPart", "Left Arm", "Right Arm", "Left Leg", "Right Leg",
+    for _, nm in ipairs({ "Head", "Torso", "HumanoidRootPart", "Left Arm", "Right Arm", "Left Leg", "Right Leg",
         "UpperTorso", "LowerTorso", "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm",
         "RightLowerArm", "RightHand", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg",
-        "RightLowerLeg", "RightFoot",
-    }) do
-        RIG_PART[nm] = true
-    end
+        "RightLowerLeg", "RightFoot" }) do RIG_PART[nm] = true end
 
     local function loadAnomalyInfo()
         local mod = ReplicatedStorage:FindFirstChild(CONFIG.AnomalyInfoName)
         if not (mod and mod:IsA("ModuleScript")) then return false end
         local ok, data = pcall(require, mod)
-        if not ok or type(data) ~= "table" then
-            log("AnomalyInfo require failed:", tostring(data))
-            return false
-        end
+        if not ok or type(data) ~= "table" then return false end
         for _, row in ipairs(data) do
-            if type(row) == "table" and type(row.Id) == "string" then
-                anomalyById[row.Id] = row
-            end
+            if type(row) == "table" and type(row.Id) == "string" then anomalyById[row.Id] = row end
         end
         return next(anomalyById) ~= nil
     end
-
     local function familyOf(reason)
         local f = CONFIG.Family[reason]
         if f then return f end
@@ -400,36 +297,23 @@ local function runMainScript()
         elseif prefix == "Changed" or prefix == "Added" or prefix == "Dark" then return "change"
         elseif prefix == "Motion" then return "motion"
         elseif prefix == "Pose" or prefix == "Prop" then return "pose" end
-        return nil
     end
-
     local function subjectOf(inst)
         if models[inst] then return inst end
         return ownerNpcOf(inst)
     end
-
     local function probeInstance(inst, hit)
         local ok, attrs = pcall(inst.GetAttributes, inst)
         if ok and attrs then
             for k, v in pairs(attrs) do
-                if type(v) == "string" and anomalyById[v] then
-                    hit(inst, v, "attr " .. k)
-                elseif v == true and anomalyById[k] then
-                    hit(inst, k, "attr " .. k)
-                end
+                if type(v) == "string" and anomalyById[v] then hit(inst, v, "attr " .. k)
+                elseif v == true and anomalyById[k] then hit(inst, k, "attr " .. k) end
             end
         end
         local okT, tags = pcall(inst.GetTags, inst)
-        if okT and tags then
-            for _, t in ipairs(tags) do
-                if anomalyById[t] then hit(inst, t, "tag") end
-            end
-        end
-        if inst:IsA("StringValue") and anomalyById[inst.Value] then
-            hit(inst, inst.Value, "StringValue")
-        end
+        if okT and tags then for _, t in ipairs(tags) do if anomalyById[t] then hit(inst, t, "tag") end end end
+        if inst:IsA("StringValue") and anomalyById[inst.Value] then hit(inst, inst.Value, "StringValue") end
     end
-
     local function sweepIds(add)
         table.clear(idHits)
         if not next(anomalyById) then return end
@@ -449,8 +333,7 @@ local function runMainScript()
             for _, ch in ipairs(runsFolder:GetChildren()) do probeInstance(ch, hit) end
         end
         for model, hum in pairs(models) do
-            probeInstance(model, hit)
-            probeInstance(hum, hit)
+            probeInstance(model, hit); probeInstance(hum, hit)
             local head, hrp = basePart(model, "Head"), basePart(model, "HumanoidRootPart")
             if head then probeInstance(head, hit) end
             if hrp then probeInstance(hrp, hit) end
@@ -461,58 +344,44 @@ local function runMainScript()
             end
         end
     end
-
     local function wrapDeg(d) return (d + 180) % 360 - 180 end
-
     local function yawDeg(v)
         if math.sqrt(v.X * v.X + v.Z * v.Z) < 0.25 then return nil end
         return math.deg(math.atan2(v.X, v.Z))
     end
-
     local function seatFacing(model)
         local hum = models[model]
         local seat = hum and hum.SeatPart
         local torso = firstPart(model, CONFIG.TorsoNames)
         if seat and torso then return seat.CFrame.LookVector:Dot(torso.CFrame.LookVector) end
-        return nil
     end
-
     local function signOutliers(entries, shareMin, minAbs)
         local pos, neg = 0, 0
         for _, e in ipairs(entries) do
-            if e.v >= minAbs then pos = pos + 1
-            elseif e.v <= -minAbs then neg = neg + 1 end
+            if e.v >= minAbs then pos = pos + 1 elseif e.v <= -minAbs then neg = neg + 1 end
         end
         local n = pos + neg
         if n < CONFIG.MinPeers or math.max(pos, neg) / n < shareMin then return {} end
         local sign = (pos >= neg) and 1 or -1
         local odd = {}
         for _, e in ipairs(entries) do
-            if (sign == 1 and e.v <= -minAbs) or (sign == -1 and e.v >= minAbs) then
-                odd[#odd + 1] = e.key
-            end
+            if (sign == 1 and e.v <= -minAbs) or (sign == -1 and e.v >= minAbs) then odd[#odd + 1] = e.key end
         end
         return odd
     end
-
     local TRUSTED_PREFIX = { Id = true, Marker = true, Event = true }
-
     local function truthy(v) return v ~= nil and v ~= false and v ~= 0 and v ~= "" end
-
     local function carOf(inst)
         local c = carCache[inst]
         if c then return c end
         local cur = inst
         while cur and cur ~= Workspace do
             if cur:IsA("Model") and cur:FindFirstChild("Passengers") and cur:FindFirstChild("Seats") then
-                carCache[inst] = cur
-                return cur
+                carCache[inst] = cur; return cur
             end
             cur = cur.Parent
         end
-        return nil
     end
-
     local function currentCar(cam)
         if not (runsFolder and cam and LocalPlayer:GetAttribute("InRun")) then return nil end
         local cp = cam.CFrame.Position
@@ -520,15 +389,11 @@ local function runMainScript()
             for _, car in ipairs(run:GetChildren()) do
                 if car:IsA("Model") and car:FindFirstChild("Passengers") and car:FindFirstChild("Seats") then
                     local p = car:GetPivot().Position
-                    if math.abs(cp.X - p.X) < CONFIG.CarHalfX and math.abs(cp.Z - p.Z) < CONFIG.CarHalfZ then
-                        return car
-                    end
+                    if math.abs(cp.X - p.X) < CONFIG.CarHalfX and math.abs(cp.Z - p.Z) < CONFIG.CarHalfZ then return car end
                 end
             end
         end
-        return nil
     end
-
     local function poseDelta(a, b)
         local worst = 0
         for nm, ta in pairs(a) do
@@ -540,7 +405,6 @@ local function runMainScript()
         end
         return worst
     end
-
     local function rigSnapshot(model)
         local torso = firstPart(model, CONFIG.TorsoNames)
         if not torso or torso.Size.Y < 1e-3 then return nil end
@@ -548,15 +412,10 @@ local function runMainScript()
         local s = { sizes = {}, transp = {}, joints = {}, angles = {}, motors = {}, props = {}, keys = {}, colors = {},
             mesh = {}, tf = {}, mats = {}, attrs = {}, glow = 0, armParts = 0 }
         for _, d in ipairs(model:GetDescendants()) do
-            if CONFIG.AddedClasses[d.ClassName] and not CONFIG.IgnoredNames[d.Name] then
-                s.keys[d.ClassName .. ":" .. d.Name] = true
-            end
-            if d:IsA("Light") then
-                if d.Enabled then s.glow = s.glow + 1 end
+            if CONFIG.AddedClasses[d.ClassName] and not CONFIG.IgnoredNames[d.Name] then s.keys[d.ClassName .. ":" .. d.Name] = true end
+            if d:IsA("Light") then if d.Enabled then s.glow = s.glow + 1 end
             elseif d:IsA("BasePart") then
-                if d.Material == Enum.Material.Neon and d.Name ~= "HumanoidRootPart" and d.Transparency < 0.95 then
-                    s.glow = s.glow + 1
-                end
+                if d.Material == Enum.Material.Neon and d.Name ~= "HumanoidRootPart" and d.Transparency < 0.95 then s.glow = s.glow + 1 end
                 if d:GetAttribute("MirrorAxis") ~= nil then s.mirror = d.Name end
             end
             if d:IsA("BasePart") then
@@ -595,7 +454,6 @@ local function runMainScript()
         s.sit = hum and hum.Sit
         return s
     end
-
     local function crowdStats(snaps)
         local acc = {}
         local function put(key, v)
@@ -606,59 +464,32 @@ local function runMainScript()
         local faces, faceN = {}, 0
         for _, s in pairs(snaps) do
             for nm, sz in pairs(s.sizes) do
-                put("sx:" .. nm, sz.X)
-                put("sy:" .. nm, sz.Y)
-                put("sz:" .. nm, sz.Z)
+                put("sx:" .. nm, sz.X); put("sy:" .. nm, sz.Y); put("sz:" .. nm, sz.Z)
                 put("tr:" .. nm, s.transp[nm])
                 local col = s.colors[nm]
-                if col then
-                    put("cr:" .. nm, col.X)
-                    put("cg:" .. nm, col.Y)
-                    put("cb:" .. nm, col.Z)
-                end
+                if col then put("cr:" .. nm, col.X); put("cg:" .. nm, col.Y); put("cb:" .. nm, col.Z) end
                 local msc = s.mesh[nm]
-                if msc then
-                    put("mx:" .. nm, msc.X)
-                    put("my:" .. nm, msc.Y)
-                    put("mz:" .. nm, msc.Z)
-                end
+                if msc then put("mx:" .. nm, msc.X); put("my:" .. nm, msc.Y); put("mz:" .. nm, msc.Z) end
             end
-            for nm, v in pairs(s.joints) do
-                put("jo:" .. nm, v)
-                put("an:" .. nm, s.angles[nm])
-            end
+            for nm, v in pairs(s.joints) do put("jo:" .. nm, v); put("an:" .. nm, s.angles[nm]) end
             put("arms", s.armParts)
-            if s.neck then
-                put("nx", s.neck.X)
-                put("ny", s.neck.Y)
-                put("nz", s.neck.Z)
-            end
-            if s.face then
-                faces[s.face] = (faces[s.face] or 0) + 1
-                faceN = faceN + 1
-            end
+            if s.neck then put("nx", s.neck.X); put("ny", s.neck.Y); put("nz", s.neck.Z) end
+            if s.face then faces[s.face] = (faces[s.face] or 0) + 1; faceN = faceN + 1 end
         end
         local med = {}
-        for key, list in pairs(acc) do
-            if #list >= CONFIG.MinPeers then med[key] = median(list) end
-        end
+        for key, list in pairs(acc) do if #list >= CONFIG.MinPeers then med[key] = median(list) end end
         local modeFace
         if faceN >= CONFIG.MinPeers then
             local best, bestN = nil, 0
-            for f, c in pairs(faces) do
-                if c > bestN then best, bestN = f, c end
-            end
+            for f, c in pairs(faces) do if c > bestN then best, bestN = f, c end end
             if best and bestN / faceN >= CONFIG.FaceShareMin then modeFace = best end
         end
         return { med = med, face = modeFace }
     end
-
     local function crowdFindings(s, stats)
         local out = {}
         local med = stats.med
-        local function flag(reason, score, partName)
-            out[#out + 1] = { reason = reason, score = score, partName = partName }
-        end
+        local function flag(reason, score, partName) out[#out + 1] = { reason = reason, score = score, partName = partName } end
         for nm, sz in pairs(s.sizes) do
             local axes = { x = sz.X, y = sz.Y, z = sz.Z }
             for axis, v in pairs(axes) do
@@ -668,26 +499,18 @@ local function runMainScript()
                 end
             end
             local mt = med["tr:" .. nm]
-            if mt and math.abs(s.transp[nm] - mt) > CONFIG.TranspAbsTol then
-                flag("Crowd:Transp." .. nm, 2, nm)
-            end
+            if mt and math.abs(s.transp[nm] - mt) > CONFIG.TranspAbsTol then flag("Crowd:Transp." .. nm, 2, nm) end
         end
         for nm, v in pairs(s.joints) do
             local m = med["jo:" .. nm]
-            if m and math.abs(v - m) > math.max(CONFIG.JointAbsTol, CONFIG.JointRelTol * math.abs(m)) then
-                flag("Crowd:Joint." .. nm, 2, nm)
-            end
+            if m and math.abs(v - m) > math.max(CONFIG.JointAbsTol, CONFIG.JointRelTol * math.abs(m)) then flag("Crowd:Joint." .. nm, 2, nm) end
             local a, ma = s.angles[nm], med["an:" .. nm]
-            if a and ma and a - ma > CONFIG.PoseDeltaDeg and a > CONFIG.PoseMinDeg then
-                flag("Pose:" .. nm, 1, nm)
-            end
+            if a and ma and a - ma > CONFIG.PoseDeltaDeg and a > CONFIG.PoseMinDeg then flag("Pose:" .. nm, 1, nm) end
         end
         if s.neck then
             for axis, key in pairs({ X = "nx", Y = "ny", Z = "nz" }) do
                 local m = med[key]
-                if m and math.abs(s.neck[axis] - m) > CONFIG.NeckAbsTol then
-                    flag("Crowd:Neck." .. axis, 1, "Head")
-                end
+                if m and math.abs(s.neck[axis] - m) > CONFIG.NeckAbsTol then flag("Crowd:Neck." .. axis, 1, "Head") end
             end
         end
         for nm, sc in pairs(s.mesh) do
@@ -711,21 +534,14 @@ local function runMainScript()
         if stats.face and s.face and s.face ~= stats.face then flag("FaceOdd", 1, "Head") end
         return out
     end
-
     local function baselineFindings(base, s, common)
         local out = {}
-        local function flag(reason, partName)
-            out[#out + 1] = { reason = reason, score = 2, partName = partName }
-        end
+        local function flag(reason, partName) out[#out + 1] = { reason = reason, score = 2, partName = partName } end
         for nm, sz in pairs(s.sizes) do
             local b = base.sizes[nm]
-            if b and (sz - b).Magnitude > math.max(CONFIG.BaseSizeAbs, CONFIG.BaseSizeTol * b.Magnitude) then
-                flag("Changed:Size." .. nm, nm)
-            end
+            if b and (sz - b).Magnitude > math.max(CONFIG.BaseSizeAbs, CONFIG.BaseSizeTol * b.Magnitude) then flag("Changed:Size." .. nm, nm) end
             local bt = base.transp[nm]
-            if bt and math.abs(s.transp[nm] - bt) > CONFIG.BaseTranspTol then
-                flag("Changed:Transp." .. nm, nm)
-            end
+            if bt and math.abs(s.transp[nm] - bt) > CONFIG.BaseTranspTol then flag("Changed:Transp." .. nm, nm) end
         end
         for nm, v in pairs(s.joints) do
             local b = base.joints[nm]
@@ -733,23 +549,18 @@ local function runMainScript()
         end
         for nm, sc in pairs(s.mesh) do
             local b = base.mesh and base.mesh[nm]
-            if b and (sc - b).Magnitude > math.max(CONFIG.MeshAbsTol, CONFIG.MeshRelTol * b.Magnitude) then
-                flag("Changed:Mesh." .. nm, nm)
-            end
+            if b and (sc - b).Magnitude > math.max(CONFIG.MeshAbsTol, CONFIG.MeshRelTol * b.Magnitude) then flag("Changed:Mesh." .. nm, nm) end
         end
         for nm, c in pairs(s.colors) do
             local b = base.colors and base.colors[nm]
-            if b and not common["color:" .. nm]
-                and (math.abs(c.X - b.X) + math.abs(c.Y - b.Y) + math.abs(c.Z - b.Z)) > CONFIG.BaseColorTol then
+            if b and not common["color:" .. nm] and (math.abs(c.X - b.X) + math.abs(c.Y - b.Y) + math.abs(c.Z - b.Z)) > CONFIG.BaseColorTol then
                 flag("Changed:Color." .. nm, nm)
             end
             local bm = base.mats and base.mats[nm]
             if bm and s.mats[nm] and bm ~= s.mats[nm] then flag("Changed:Material." .. nm, nm) end
         end
         for k, v in pairs(s.attrs) do
-            if base.attrs and base.attrs[k] ~= v and not common["attr:" .. k] then
-                flag("Changed:Attr." .. k, "Head")
-            end
+            if base.attrs and base.attrs[k] ~= v and not common["attr:" .. k] then flag("Changed:Attr." .. k, "Head") end
         end
         if base.face and s.face and base.face ~= s.face then flag("Changed:Face", "Head") end
         for key in pairs(s.keys) do
@@ -757,7 +568,6 @@ local function runMainScript()
         end
         return out
     end
-
     local function buildContext(snaps, attrHits, attrNames, attrOwner)
         local ctx = { n = 0, ev = eventName, attrHits = attrHits, preDark = preDark, keyCount = {}, colorMed = {}, attrSingles = {} }
         local dark = truthy(LocalPlayer:GetAttribute("LightsOut"))
@@ -773,9 +583,7 @@ local function runMainScript()
             for nm, c in pairs(s.colors) do
                 local l = colorLists[nm]
                 if not l then l = { r = {}, g = {}, b = {} }; colorLists[nm] = l end
-                l.r[#l.r + 1] = c.X
-                l.g[#l.g + 1] = c.Y
-                l.b[#l.b + 1] = c.Z
+                l.r[#l.r + 1] = c.X; l.g[#l.g + 1] = c.Y; l.b[#l.b + 1] = c.Z
             end
         end
         ctx.glowMed = (#glow >= CONFIG.MinPeers) and median(glow) or 0
@@ -790,15 +598,11 @@ local function runMainScript()
             end
         end
         for nm, l in pairs(colorLists) do
-            if #l.r >= CONFIG.MinPeers and #l.r == ctx.n then
-                ctx.colorMed[nm] = { median(l.r), median(l.g), median(l.b) }
-            end
+            if #l.r >= CONFIG.MinPeers and #l.r == ctx.n then ctx.colorMed[nm] = { median(l.r), median(l.g), median(l.b) } end
         end
         if dark then darkFrozen = true end
         if not darkFrozen then
-            for model, s in pairs(snaps) do
-                preDark[model] = { tf = s.tf, y = s.rootY, sit = s.sit }
-            end
+            for model, s in pairs(snaps) do preDark[model] = { tf = s.tf, y = s.rootY, sit = s.sit } end
         end
         ctx.darkFrozen = darkFrozen
         if darkFrozen then
@@ -807,8 +611,7 @@ local function runMainScript()
                 local pre = preDark[model]
                 if pre then
                     local d = poseDelta(pre.tf, s.tf)
-                    deltas[model] = d
-                    list[#list + 1] = d
+                    deltas[model] = d; list[#list + 1] = d
                 end
             end
             ctx.darkDelta = deltas
@@ -816,12 +619,9 @@ local function runMainScript()
         end
         return ctx
     end
-
     local function contextFindings(model, s, ctx)
         local out = {}
-        local function flag(reason, score, partName)
-            out[#out + 1] = { reason = reason, score = score, partName = partName }
-        end
+        local function flag(reason, score, partName) out[#out + 1] = { reason = reason, score = score, partName = partName } end
         for attr, id in pairs(CONFIG.AttrMarkers) do
             local hits = ctx.attrHits[attr]
             if hits then
@@ -832,21 +632,14 @@ local function runMainScript()
         end
         if s.mirror then flag("Marker:MirrorAxis", (ctx.mirrorUnique == model) and 3 or 1, s.mirror) end
         local singles = ctx.attrSingles[model]
-        if singles then
-            for _, name in ipairs(singles) do flag("Attr:" .. name, 2, "Head") end
-        end
+        if singles then for _, name in ipairs(singles) do flag("Attr:" .. name, 2, "Head") end end
         if ctx.dark and s.glow > ctx.glowMed then flag("Dark:Glow", 2, "Head") end
         if ctx.darkFrozen then
             local d = ctx.darkDelta and ctx.darkDelta[model]
-            if d and d > CONFIG.DarkPoseDeg and d > 2 * math.max(ctx.darkMed or 0, 5) then
-                flag("Dark:Pose", 2, nil)
-            end
+            if d and d > CONFIG.DarkPoseDeg and d > 2 * math.max(ctx.darkMed or 0, 5) then flag("Dark:Pose", 2, nil) end
             local pre = ctx.preDark[model]
-            if pre and pre.y and s.rootY and math.abs(s.rootY - pre.y) > CONFIG.DarkStandStuds then
-                flag("Dark:Stand", 2, nil)
-            elseif pre and pre.sit and s.sit == false then
-                flag("Dark:Stand", 2, nil)
-            end
+            if pre and pre.y and s.rootY and math.abs(s.rootY - pre.y) > CONFIG.DarkStandStuds then flag("Dark:Stand", 2, nil)
+            elseif pre and pre.sit and s.sit == false then flag("Dark:Stand", 2, nil) end
         end
         local ev = ctx.ev
         local tr = trackers[model]
@@ -854,13 +647,9 @@ local function runMainScript()
         local md = ctx.motionMed
         if ev and mo and md then
             local floor = CONFIG.MotionFloor
-            if (ev == "Frozen" or ev == "Mannequins") and mo > math.max(floor, 3 * md) then
-                flag("Motion:" .. ev, 2, nil)
-            elseif ev == "Birthday" and md > 10 * floor and mo < 0.35 * md then
-                flag("Motion:Birthday", 2, nil)
-            elseif ev == "SixSeven" and math.abs(mo - md) > 0.6 * math.max(md, 10 * floor) then
-                flag("Motion:SixSeven", 2, nil)
-            end
+            if (ev == "Frozen" or ev == "Mannequins") and mo > math.max(floor, 3 * md) then flag("Motion:" .. ev, 2, nil)
+            elseif ev == "Birthday" and md > 10 * floor and mo < 0.35 * md then flag("Motion:Birthday", 2, nil)
+            elseif ev == "SixSeven" and math.abs(mo - md) > 0.6 * math.max(md, 10 * floor) then flag("Motion:SixSeven", 2, nil) end
         end
         if (ev == "Clones" or ev == "Doppelganger") and ctx.n >= CONFIG.MinPeers then
             if ev == "Clones" then
@@ -885,39 +674,21 @@ local function runMainScript()
     local function onAdded(inst)
         if inst:IsA("Humanoid") then
             local m = inst.Parent
-            if m and m:IsA("Model") and m ~= LocalPlayer.Character and not Players:GetPlayerFromCharacter(m) then
-                models[m] = inst
-            end
-        elseif inst:IsA("Model") and inst.Name == CONFIG.NotebookName then
-            notebooks[inst] = true
-        end
-        if inst:IsA("Model") and (inst.Name == "Chaser" or inst.Name == "Crawler") then
-            eventModels[inst] = inst.Name
-        end
+            if m and m:IsA("Model") and m ~= LocalPlayer.Character and not Players:GetPlayerFromCharacter(m) then models[m] = inst end
+        elseif inst:IsA("Model") and inst.Name == CONFIG.NotebookName then notebooks[inst] = true end
+        if inst:IsA("Model") and (inst.Name == "Chaser" or inst.Name == "Crawler") then eventModels[inst] = inst.Name end
         local reason = CONFIG.MarkerReasons[inst.Name]
         if reason then markers[inst] = reason end
     end
-
     local function onRemoving(inst)
         if inst:IsA("Humanoid") and inst.Parent then
-            models[inst.Parent] = nil
-            trackers[inst.Parent] = nil
+            models[inst.Parent] = nil; trackers[inst.Parent] = nil
         end
-        models[inst] = nil
-        notebooks[inst] = nil
-        eventModels[inst] = nil
-        markers[inst] = nil
-        trackers[inst] = nil
+        models[inst] = nil; notebooks[inst] = nil; eventModels[inst] = nil; markers[inst] = nil; trackers[inst] = nil
     end
-
     local function resetRunState()
-        trackers = {}
-        current = {}
-        table.clear(shotInfo)
-        crowdInfo = {}
-        table.clear(scanResult)
-        table.clear(scanTried)
-        scansDone = 0
+        trackers = {}; current = {}; table.clear(shotInfo); crowdInfo = {}
+        table.clear(scanResult); table.clear(scanTried); scansDone = 0
     end
 
     local function sampleMovement(now)
@@ -930,16 +701,12 @@ local function runMainScript()
                 if finite(pos) then
                     local tr = trackerFor(model, now)
                     local settled = (now - tr.firstSeen) > CONFIG.WarmupSec
-
                     if settled and tr.lastPos then
                         local jump = (pos - tr.lastPos).Magnitude
                         local allowed = CONFIG.TeleportStuds + CONFIG.AssumedMaxSpeed * (now - tr.lastTime)
-                        if jump > allowed then
-                            tr.flags.Teleport = { untilT = now + CONFIG.FlagHoldSec, score = 2 }
-                        end
+                        if jump > allowed then tr.flags.Teleport = { untilT = now + CONFIG.FlagHoldSec, score = 2 } end
                     end
                     tr.lastPos, tr.lastTime = pos, now
-
                     local seat = hum.SeatPart
                     if seat then
                         if settled and tr.lastSeat and seat ~= tr.lastSeat then
@@ -947,7 +714,6 @@ local function runMainScript()
                         end
                         tr.lastSeat = seat
                     end
-
                     if CONFIG.Detect.Joints and tr.motors then
                         local last = tr.jointLast
                         if not last then last = {}; tr.jointLast = last end
@@ -970,42 +736,27 @@ local function runMainScript()
                         end
                         local jl = tr.jumps
                         if jl then
-                            while #jl > 0 and now - jl[1] > CONFIG.TwitchWindowSec do
-                                table.remove(jl, 1)
-                            end
-                            if #jl >= CONFIG.TwitchCount then
-                                tr.flags.Twitch = { untilT = now + CONFIG.FlagHoldSec, score = 2 }
-                            end
+                            while #jl > 0 and now - jl[1] > CONFIG.TwitchWindowSec do table.remove(jl, 1) end
+                            if #jl >= CONFIG.TwitchCount then tr.flags.Twitch = { untilT = now + CONFIG.FlagHoldSec, score = 2 } end
                         end
                     end
-
                     if now - tr.lastSample >= CONFIG.SampleInterval then
                         tr.lastSample = now
                         local vis = false
-                        if cam then
-                            local _, onScreen = cam:WorldToScreenPoint(pos)
-                            vis = onScreen
-                        end
+                        if cam then local _, onScreen = cam:WorldToScreenPoint(pos); vis = onScreen end
                         local head = basePart(model, "Head")
                         local s = tr.samples
                         s[#s + 1] = {
-                            t = now,
-                            pos = pos,
-                            vis = vis,
+                            t = now, pos = pos, vis = vis,
                             ry = yawDeg(hrp.CFrame.LookVector),
                             hy = head and yawDeg(head.CFrame.LookVector) or nil,
                             cy = cam and yawDeg(cam.CFrame.LookVector) or nil,
                             facing = (head and cam) and angleBetweenDeg(head.CFrame.LookVector, cam.CFrame.Position - head.Position) or nil,
                         }
-                        while #s > 0 and now - s[1].t > CONFIG.MoveWindowSec do
-                            table.remove(s, 1)
-                        end
-
+                        while #s > 0 and now - s[1].t > CONFIG.MoveWindowSec do table.remove(s, 1) end
                         if settled and #s >= 2 and (s[#s].t - s[1].t) >= CONFIG.MoveWindowSec * 0.75 then
                             local anyVisible = false
-                            for i = 1, #s do
-                                if s[i].vis then anyVisible = true; break end
-                            end
+                            for i = 1, #s do if s[i].vis then anyVisible = true; break end end
                             if not anyVisible then
                                 local turned = 0
                                 if s[1].ry and s[#s].ry then turned = math.abs(wrapDeg(s[#s].ry - s[1].ry)) end
@@ -1014,7 +765,6 @@ local function runMainScript()
                                 end
                             end
                         end
-
                         if settled and #s >= 2 then
                             local a, b = s[#s - 1], s[#s]
                             if vis and a.hy and b.hy and b.facing and b.facing <= CONFIG.FacingDeg * 1.5
@@ -1027,9 +777,7 @@ local function runMainScript()
                                 if p.cy and q.cy and p.hy and q.hy then
                                     local dc = wrapDeg(q.cy - p.cy)
                                     local dh = wrapDeg(q.hy - p.hy)
-                                    sumCC = sumCC + dc * dc
-                                    sumHC = sumHC + dh * dc
-                                    camTurn = camTurn + math.abs(dc)
+                                    sumCC = sumCC + dc * dc; sumHC = sumHC + dh * dc; camTurn = camTurn + math.abs(dc)
                                 end
                             end
                             if camTurn >= CONFIG.MirrorCamDeg and sumCC > 0 and math.abs(sumHC / sumCC) >= CONFIG.MirrorRatio then
@@ -1051,19 +799,14 @@ local function runMainScript()
     local function rebuild(now)
         local snap = {}
         local cam = Workspace.CurrentCamera
-
         local function add(subject, reason, score, aimPart)
             if not subject or not subject.Parent then return end
             local e = snap[subject]
-            if not e then
-                e = { subject = subject, score = 0, reasons = {}, aims = {} }
-                snap[subject] = e
-            end
+            if not e then e = { subject = subject, score = 0, reasons = {}, aims = {} }; snap[subject] = e end
             if (e.reasons[reason] or 0) < score then e.reasons[reason] = score end
             if score > e.score then e.score = score end
             if aimPart then e.aims[#e.aims + 1] = aimPart end
         end
-
         if CONFIG.Detect.Tags then
             for _, inst in ipairs(CollectionService:GetTagged(CONFIG.TagLiveFeed)) do
                 if inst:IsDescendantOf(Workspace) then addTagged(add, inst, "LiveFeed") end
@@ -1071,16 +814,13 @@ local function runMainScript()
             for _, inst in ipairs(CollectionService:GetTagged(CONFIG.TagNearSound)) do
                 if inst:IsDescendantOf(Workspace) then addTagged(add, inst, "Whisper") end
             end
-            for inst, reason in pairs(markers) do
-                if inst.Parent then addTagged(add, inst, reason) end
-            end
+            for inst, reason in pairs(markers) do if inst.Parent then addTagged(add, inst, reason) end end
             for nb in pairs(notebooks) do
                 if nb.Parent and nb:GetAttribute(CONFIG.NotebookAttr) then
                     add(ownerNpcOf(nb) or nb, "NameNotebook", 3, basePart(nb, CONFIG.NotebookInkName))
                 end
             end
         end
-
         local curCar = currentCar(cam)
         local ms, snaps, offsets = {}, {}, {}
         local lists = { seat = {}, abs = {} }
@@ -1090,8 +830,7 @@ local function runMainScript()
         for model, hum in pairs(models) do
             if eventModels[model] or (curCar and carOf(model) and carOf(model) ~= curCar) then
             elseif not model.Parent or hum.Parent ~= model then
-                models[model] = nil
-                trackers[model] = nil
+                models[model] = nil; trackers[model] = nil
             else
                 ms[model] = measure(model)
                 for attr in pairs(CONFIG.AttrMarkers) do
@@ -1102,17 +841,13 @@ local function runMainScript()
                     end
                 end
                 for name in pairs(model:GetAttributes()) do
-                    attrNames[name] = (attrNames[name] or 0) + 1
-                    attrOwner[name] = model
+                    attrNames[name] = (attrNames[name] or 0) + 1; attrOwner[name] = model
                 end
                 local off, _, kind = hoverOffsetOf(model)
-                if off then
-                    offsets[model] = { v = off, kind = kind }
-                    table.insert(lists[kind], off)
-                end
-                local snap = rigSnapshot(model)
-                if snap then
-                    snaps[model] = snap
+                if off then offsets[model] = { v = off, kind = kind }; table.insert(lists[kind], off) end
+                local sn = rigSnapshot(model)
+                if sn then
+                    snaps[model] = sn
                     local trk = trackerFor(model, now)
                     if trk.motionT then
                         local dtm = now - trk.motionT
@@ -1121,36 +856,32 @@ local function runMainScript()
                             trk.motion = trk.motion and (trk.motion * 0.6 + rate * 0.4) or rate
                             trk.motionAcc, trk.motionT = 0, now
                         end
-                    else
-                        trk.motionT = now
-                    end
+                    else trk.motionT = now end
                     if not baselines[model] and (now - trk.firstSeen) > CONFIG.BaselineSec then
-                        baselines[model] = { sizes = snap.sizes, transp = snap.transp, joints = snap.joints, keys = snap.keys, face = snap.face,
-                            mesh = snap.mesh, colors = snap.colors, mats = snap.mats, attrs = snap.attrs }
+                        baselines[model] = { sizes = sn.sizes, transp = sn.transp, joints = sn.joints, keys = sn.keys, face = sn.face,
+                            mesh = sn.mesh, colors = sn.colors, mats = sn.mats, attrs = sn.attrs }
                     end
                     local base = baselines[model]
                     if base then
-                        for k, v in pairs(snap.attrs) do
+                        for k, v in pairs(sn.attrs) do
                             if base.attrs and base.attrs[k] ~= v then
                                 local ak = "attr:" .. k
                                 addedCount[ak] = (addedCount[ak] or 0) + 1
                             end
                         end
-                        for nm, c in pairs(snap.colors) do
+                        for nm, c in pairs(sn.colors) do
                             local b = base.colors and base.colors[nm]
                             if b and (math.abs(c.X - b.X) + math.abs(c.Y - b.Y) + math.abs(c.Z - b.Z)) > CONFIG.BaseColorTol then
                                 local ck = "color:" .. nm
                                 addedCount[ck] = (addedCount[ck] or 0) + 1
                             end
                         end
-                        for key in pairs(snap.keys) do
-                            if not base.keys[key] then
-                                addedCount[key] = (addedCount[key] or 0) + 1
-                            end
+                        for key in pairs(sn.keys) do
+                            if not base.keys[key] then addedCount[key] = (addedCount[key] or 0) + 1 end
                         end
                     end
-                    trackerFor(model, now).motors = snap.motors
-                    for nm, part in pairs(snap.props) do
+                    trackerFor(model, now).motors = sn.motors
+                    for nm, part in pairs(sn.props) do
                         local b = bucket[nm]
                         if not b then b = {}; bucket[nm] = b end
                         b[#b + 1] = { key = model, v = part.CFrame.UpVector.Y }
@@ -1167,16 +898,12 @@ local function runMainScript()
         local nNpc = 0
         for _ in pairs(snaps) do nNpc = nNpc + 1 end
         local common = {}
-        for key, c in pairs(addedCount) do
-            if c >= math.max(2, 0.4 * nNpc) then common[key] = true end
-        end
+        for key, c in pairs(addedCount) do if c >= math.max(2, 0.4 * nNpc) then common[key] = true end end
         local stats = CONFIG.Detect.Crowd and crowdStats(snaps) or nil
         local ctx = buildContext(snaps, attrHits, attrNames, attrOwner)
         ctx.faceMode = stats and stats.face or nil
         local oddSeat, oddProp = {}, {}
-        for _, model in ipairs(signOutliers(facings, CONFIG.SeatSignShare, CONFIG.SeatFlipMin)) do
-            oddSeat[model] = true
-        end
+        for _, model in ipairs(signOutliers(facings, CONFIG.SeatSignShare, CONFIG.SeatFlipMin)) do oddSeat[model] = true end
         for nm, entries in pairs(bucket) do
             for _, model in ipairs(signOutliers(entries, CONFIG.SeatSignShare, CONFIG.PropFlipMin)) do
                 local l = oddProp[model]
@@ -1185,7 +912,6 @@ local function runMainScript()
             end
         end
         if CONFIG.Detect.IdProbe then sweepIds(add) end
-
         for model, kind in pairs(eventModels) do
             if model.Parent and model:GetAttribute("Idle") ~= "Dead" then
                 local owner = model:GetAttribute("Owner")
@@ -1202,11 +928,7 @@ local function runMainScript()
         end
         for model, m in pairs(ms) do
             local tr = trackerFor(model, now)
-
-            if CONFIG.Detect.Physical then
-                for _, f in ipairs(classify(m)) do add(model, f.reason, f.score, f.part) end
-            end
-
+            if CONFIG.Detect.Physical then for _, f in ipairs(classify(m)) do add(model, f.reason, f.score, f.part) end end
             if CONFIG.Detect.Hover then
                 local rec = offsets[model]
                 local off = rec and rec.v
@@ -1215,18 +937,13 @@ local function runMainScript()
                     local rise = off - tr.hoverBase
                     local pm = rec and peerMedian[rec.kind]
                     local aboveCrowd = pm and (off - pm) or 0
-                    if rise > CONFIG.HoverDelta or aboveCrowd > CONFIG.HoverDelta then
-                        add(model, "Hover", 2, m.head)
-                    end
+                    if rise > CONFIG.HoverDelta or aboveCrowd > CONFIG.HoverDelta then add(model, "Hover", 2, m.head) end
                 end
             end
-
             if stats and snaps[model] then
                 local found = crowdFindings(snaps[model], stats)
                 crowdInfo[model] = found
-                for _, f in ipairs(found) do
-                    add(model, f.reason, f.score, f.partName and basePart(model, f.partName) or nil)
-                end
+                for _, f in ipairs(found) do add(model, f.reason, f.score, f.partName and basePart(model, f.partName) or nil) end
             end
             local ownBase = baselines[model]
             if ownBase and snaps[model] then
@@ -1246,38 +963,27 @@ local function runMainScript()
                 end
             end
             if oddSeat[model] then add(model, "Backwards", 2, m.torso) end
-            if oddProp[model] then
-                for _, r in ipairs(oddProp[model]) do add(model, r, 1, m.head) end
-            end
+            if oddProp[model] then for _, r in ipairs(oddProp[model]) do add(model, r, 1, m.head) end end
             if CONFIG.Detect.Watcher and m.head and cam then
                 local ang = angleBetweenDeg(m.head.CFrame.LookVector, cam.CFrame.Position - m.head.Position)
                 local _, onScreen = cam:WorldToScreenPoint(m.head.Position)
                 if onScreen and ang and ang <= CONFIG.FacingDeg then
                     tr.facingSince = tr.facingSince or now
-                    if now - tr.facingSince >= CONFIG.FacingHoldSec then
-                        add(model, "WatcherFacing", 1, m.head)
-                    end
-                else
-                    tr.facingSince = nil
-                end
+                    if now - tr.facingSince >= CONFIG.FacingHoldSec then add(model, "WatcherFacing", 1, m.head) end
+                else tr.facingSince = nil end
             end
-
             for reason, f in pairs(tr.flags) do
                 if f.untilT > now then add(model, reason, f.score, m.head)
                 else tr.flags[reason] = nil end
             end
         end
-
         if cam then
             local cp = cam.CFrame.Position
             for subject in pairs(snap) do
                 local p = subjectPosition(subject)
-                if not p or (p - cp).Magnitude > CONFIG.MaxSubjectDistance then
-                    snap[subject] = nil
-                end
+                if not p or (p - cp).Magnitude > CONFIG.MaxSubjectDistance then snap[subject] = nil end
             end
         end
-
         if curCar then
             for subject in pairs(snap) do
                 local c = carOf(subject)
@@ -1286,18 +992,14 @@ local function runMainScript()
         end
         for model, res in pairs(scanResult) do
             if model.Parent then
-                if res == "Detected" then
-                    add(model, "Event:ScanDetected", 4, basePart(model, "Head"))
-                elseif res == "Clear" then
-                    snap[model] = nil
-                end
+                if res == "Detected" then add(model, "Event:ScanDetected", 4, basePart(model, "Head"))
+                elseif res == "Clear" then snap[model] = nil end
             end
         end
         for subject, e in pairs(snap) do
             local old = current[subject]
             e.since = old and old.since or now
         end
-
         if LocalPlayer:GetAttribute("Phase") == "Watching" then
             local rows = {}
             for subject, e in pairs(snap) do
@@ -1317,51 +1019,32 @@ local function runMainScript()
         local p = LocalPlayer
         return p:GetAttribute("InRun") == true
             and p:GetAttribute("Phase") == "Watching"
-            and not p:GetAttribute("Down")
-            and not p:GetAttribute("Reloading")
-            and not p:GetAttribute("Cutting")
-            and not p:GetAttribute("BrakeCam")
-            and not p:GetAttribute("FightCam")
-            and not p:GetAttribute("EmoteId")
+            and not p:GetAttribute("Down") and not p:GetAttribute("Reloading") and not p:GetAttribute("Cutting")
+            and not p:GetAttribute("BrakeCam") and not p:GetAttribute("FightCam") and not p:GetAttribute("EmoteId")
             and not p:GetAttribute("AdminPanelOpen")
-            and eventName ~= "NoShoot"
-            and eventName ~= "Secret"
-                and not scanBusy
+            and eventName ~= "NoShoot" and eventName ~= "Secret" and not scanBusy
     end
-
     local function resolveFire()
         if fireRemote and fireRemote.Parent then return fireRemote end
         local remotes = ReplicatedStorage:FindFirstChild(CONFIG.RemotesName)
         local r = remotes and remotes:FindFirstChild(CONFIG.FireName)
-        if r and r:IsA("RemoteEvent") then fireRemote = r
-        else fireRemote = nil end
+        if r and r:IsA("RemoteEvent") then fireRemote = r else fireRemote = nil end
         return fireRemote
     end
-
     local function aimCandidates(entry)
         local list, seen = {}, {}
         local function push(p)
-            if p and not seen[p] and p:IsA("BasePart") then
-                seen[p] = true
-                list[#list + 1] = p
-            end
+            if p and not seen[p] and p:IsA("BasePart") then seen[p] = true; list[#list + 1] = p end
         end
         local s = entry.subject
         if s:IsA("Model") then
-            push(s:FindFirstChild("Head"))
-            push(s:FindFirstChild("HumanoidRootPart"))
-            push(firstPart(s, CONFIG.TorsoNames))
-            push(s.PrimaryPart)
-        elseif s:IsA("BasePart") then
-            push(s)
-        end
+            push(s:FindFirstChild("Head")); push(s:FindFirstChild("HumanoidRootPart"))
+            push(firstPart(s, CONFIG.TorsoNames)); push(s.PrimaryPart)
+        elseif s:IsA("BasePart") then push(s) end
         for _, p in ipairs(entry.aims) do push(p) end
-        if #list == 0 and s:IsA("Model") then
-            push(s:FindFirstChildWhichIsA("BasePart", true))
-        end
+        if #list == 0 and s:IsA("Model") then push(s:FindFirstChildWhichIsA("BasePart", true)) end
         return list
     end
-
     local function hasLineOfSight(origin, part, subject)
         local params = RaycastParams.new()
         params.FilterType = Enum.RaycastFilterType.Exclude
@@ -1373,16 +1056,11 @@ local function runMainScript()
         local inst = hit.Instance
         return inst == part or inst == subject or inst:IsDescendantOf(subject)
     end
-
     local function chooseAim(entry, origin, attempt)
         local cands = aimCandidates(entry)
         if #cands == 0 then return nil end
         local clear = {}
-        for _, part in ipairs(cands) do
-            if hasLineOfSight(origin, part, entry.subject) then
-                clear[#clear + 1] = part
-            end
-        end
+        for _, part in ipairs(cands) do if hasLineOfSight(origin, part, entry.subject) then clear[#clear + 1] = part end end
         local pool = clear
         if #pool == 0 then
             if not CONFIG.ShootWithoutLOS then return nil end
@@ -1390,52 +1068,37 @@ local function runMainScript()
         end
         return pool[(attempt % #pool) + 1]
     end
-
     local function familyCount(entry)
         local seen, n = {}, 0
         for reason in pairs(entry.reasons) do
             local f = familyOf(reason)
-            if f and f ~= "noise" and not seen[f] then
-                seen[f] = true
-                n = n + 1
-            end
+            if f and f ~= "noise" and not seen[f] then seen[f] = true; n = n + 1 end
         end
         return n
     end
-
     local function shootable(entry)
         if entry.score < state.minScore then return false end
         for reason in pairs(entry.reasons) do
-            if CONFIG.TrustedAlone[reason] or TRUSTED_PREFIX[reason:match("^(%a+):") or ""] then
-                return true
-            end
+            if CONFIG.TrustedAlone[reason] or TRUSTED_PREFIX[reason:match("^(%a+):") or ""] then return true end
         end
         return familyCount(entry) >= CONFIG.MinFamilies
     end
-
     local function lifeOk(entry)
         local lives = LocalPlayer:GetAttribute("Lives")
         return not (type(lives) == "number" and lives <= 1) or entry.score >= CONFIG.LowLivesMinScore
     end
-
     local function weightOf(entry)
         local reasons = 0
         for _ in pairs(entry.reasons) do reasons = reasons + 1 end
         return entry.score * 100 + familyCount(entry) * 10 + reasons
     end
-
     local function pickTarget(now, cam)
         local camPos = cam.CFrame.Position
         local ready = {}
         for subject, entry in pairs(current) do
             if shootable(entry) and lifeOk(entry) and (now - (entry.since or now)) >= CONFIG.ConfirmSec then
                 local p = subjectPosition(subject)
-                ready[#ready + 1] = {
-                    entry = entry,
-                    subject = subject,
-                    weight = weightOf(entry),
-                    dist = p and (p - camPos).Magnitude or math.huge,
-                }
+                ready[#ready + 1] = { entry = entry, subject = subject, weight = weightOf(entry), dist = p and (p - camPos).Magnitude or math.huge }
             end
         end
         if #ready == 0 then return nil end
@@ -1443,16 +1106,12 @@ local function runMainScript()
             if x.weight ~= y.weight then return x.weight > y.weight end
             return x.dist < y.dist
         end)
-        if CONFIG.RequireUnique and #ready > 1 and ready[1].weight - ready[2].weight < CONFIG.TopMargin then
-            return nil
-        end
+        if CONFIG.RequireUnique and #ready > 1 and ready[1].weight - ready[2].weight < CONFIG.TopMargin then return nil end
         local top = ready[1]
         local info = shotInfo[top.subject]
         local open = (not info) or (info.count < CONFIG.MaxShotsPerSubject and now - info.last >= CONFIG.ReshootSec)
         if open and top.dist < math.huge then return top.entry end
-        return nil
     end
-
     local function tryShoot(now)
         if now - lastShot < CONFIG.ShotCooldown or not canShoot() then return end
         local cam = Workspace.CurrentCamera
@@ -1465,51 +1124,28 @@ local function runMainScript()
         local info = shotInfo[entry.subject]
         local attempt = info and info.count or 0
         local part = chooseAim(entry, origin, attempt)
-        if not part then
-            shotInfo[entry.subject] = { count = CONFIG.MaxShotsPerSubject, last = now }
-            return
-        end
+        if not part then shotInfo[entry.subject] = { count = CONFIG.MaxShotsPerSubject, last = now }; return end
         local dir = aimDirection(origin, part.Position)
         if not dir then return end
         local ok, err = pcall(remote.FireServer, remote, origin, dir)
-        lastShot = now
-        lastShotAt, lastShotEntry = now, entry
+        lastShot = now; lastShotAt, lastShotEntry = now, entry
         shotInfo[entry.subject] = { count = attempt + 1, last = now }
         if not ok then log("Fire failed:", err) end
     end
 
-    local SCORE_COLORS = {
-        [1] = Color3.fromRGB(255, 205, 0),
-        [2] = Color3.fromRGB(255, 130, 0),
-        [3] = Color3.fromRGB(255, 45, 45),
-    }
-
-    local REASON_ABBREV = {
-        LegsHidden = "Legs", LongArm = "Arm", BigHead = "Head",
-        Translucent = "Trans", HeadTurn = "HdTurn", WaistTwist = "Waist",
-        Hover = "Hover", Teleport = "TP", MovedUnseen = "Unseen",
-        Twitch = "Twitch", Mirror = "Mirror", HeadSnap = "Snap",
-        WatcherFacing = "Watch",
-        LiveFeed = "Feed", NameNotebook = "Note", Whisper = "Whis",
-        Backwards = "Back", ExtraArm = "XArm", FaceOdd = "Face",
-    }
-    local PREFIX_ABBREV = {
-        Crowd = "Crowd", Changed = "Δ", Added = "+",
-        Pose = "Pose", Motion = "Mv", Clones = "Clone",
-        Dark = "Dark", Prop = "Prop", Event = "Evt",
-        Attr = "Attr", Id = "ID", Marker = "Mark",
-    }
-    local TAIL_SHORT = {
-        IdleAnime = "Idle", EatingBurger = "Burger", PlayingGuitar = "Guitar",
-        PlayingDrums = "Drums", DrinkingSoda = "Soda",
-    }
-
+    local SCORE_COLORS = { [1] = Color3.fromRGB(255, 205, 0), [2] = Color3.fromRGB(255, 130, 0), [3] = Color3.fromRGB(255, 45, 45) }
+    local REASON_ABBREV = { LegsHidden = "Legs", LongArm = "Arm", BigHead = "Head", Translucent = "Trans", HeadTurn = "HdTurn",
+        WaistTwist = "Waist", Hover = "Hover", Teleport = "TP", MovedUnseen = "Unseen", Twitch = "Twitch", Mirror = "Mirror",
+        HeadSnap = "Snap", WatcherFacing = "Watch", LiveFeed = "Feed", NameNotebook = "Note", Whisper = "Whis",
+        Backwards = "Back", ExtraArm = "XArm", FaceOdd = "Face" }
+    local PREFIX_ABBREV = { Crowd = "Crowd", Changed = "Δ", Added = "+", Pose = "Pose", Motion = "Mv", Clones = "Clone",
+        Dark = "Dark", Prop = "Prop", Event = "Evt", Attr = "Attr", Id = "ID", Marker = "Mark" }
+    local TAIL_SHORT = { IdleAnime = "Idle", EatingBurger = "Burger", PlayingGuitar = "Guitar", PlayingDrums = "Drums", DrinkingSoda = "Soda" }
     local function shortSeg(s)
         if TAIL_SHORT[s] then return TAIL_SHORT[s] end
         if #s > 10 then return s:sub(1, 8) .. ".." end
         return s
     end
-
     local function shortReason(r)
         if REASON_ABBREV[r] then return REASON_ABBREV[r] end
         local prefix, rest = r:match("^(%a+):(.+)$")
@@ -1519,7 +1155,6 @@ local function runMainScript()
         for seg in rest:gmatch("[^%.]+") do segs[#segs + 1] = shortSeg(seg) end
         return (PREFIX_ABBREV[prefix] or prefix) .. ":" .. table.concat(segs, ".")
     end
-
     local function reasonText(entry)
         local names = {}
         for r in pairs(entry.reasons) do
@@ -1530,7 +1165,6 @@ local function runMainScript()
         table.sort(names)
         return table.concat(names, ", ")
     end
-
     local function makeEsp(subject)
         local hl = Instance.new("Highlight")
         hl.Adornee = subject
@@ -1538,13 +1172,11 @@ local function runMainScript()
         hl.FillTransparency = 0.6
         hl.OutlineTransparency = 0
         hl.Parent = espFolder
-
         local bb = Instance.new("BillboardGui")
         bb.AlwaysOnTop = true
         bb.Size = UDim2.fromOffset(220, 36)
         bb.StudsOffset = Vector3.new(0, 3, 0)
         bb.Parent = espFolder
-
         local label = Instance.new("TextLabel")
         label.Size = UDim2.fromScale(1, 1)
         label.BackgroundTransparency = 1
@@ -1552,22 +1184,15 @@ local function runMainScript()
         label.TextSize = 14
         label.TextStrokeTransparency = 0
         label.Parent = bb
-
         return { hl = hl, bb = bb, label = label }
     end
-
     local function destroyEsp(obj)
-        pcall(function()
-            obj.hl:Destroy()
-            obj.bb:Destroy()
-        end)
+        pcall(function() obj.hl:Destroy(); obj.bb:Destroy() end)
     end
-
     local function syncEsp()
         for subject, obj in pairs(espObjects) do
             if not state.esp or not current[subject] or not subject.Parent then
-                destroyEsp(obj)
-                espObjects[subject] = nil
+                destroyEsp(obj); espObjects[subject] = nil
             end
         end
         if not state.esp or not espFolder then return end
@@ -1576,9 +1201,7 @@ local function runMainScript()
         for subject, entry in pairs(current) do
             local obj = espObjects[subject]
             if not obj and n < CONFIG.MaxHighlights then
-                obj = makeEsp(subject)
-                espObjects[subject] = obj
-                n = n + 1
+                obj = makeEsp(subject); espObjects[subject] = obj; n = n + 1
             end
             if obj then
                 local color = SCORE_COLORS[entry.score] or SCORE_COLORS[1]
@@ -1591,23 +1214,16 @@ local function runMainScript()
             end
         end
     end
-
     local function dump()
         local function n(x) return x and string.format("%.2f", x) or "-" end
         log("---------------- dump ----------------")
-        log("attrs  InRun=" .. tostring(LocalPlayer:GetAttribute("InRun")),
-            "Phase=" .. tostring(LocalPlayer:GetAttribute("Phase")),
-            "Down=" .. tostring(LocalPlayer:GetAttribute("Down")),
-            "Reloading=" .. tostring(LocalPlayer:GetAttribute("Reloading")))
+        log("attrs InRun=" .. tostring(LocalPlayer:GetAttribute("InRun")), "Phase=" .. tostring(LocalPlayer:GetAttribute("Phase")),
+            "Down=" .. tostring(LocalPlayer:GetAttribute("Down")), "Reloading=" .. tostring(LocalPlayer:GetAttribute("Reloading")))
         local fr = resolveFire()
         log("Fire remote:", fr and fr:GetFullName() or "MISSING")
-        if runsFolder then
-            for _, ch in ipairs(runsFolder:GetChildren()) do
-                log("Runs child:", ch.Name, ch.ClassName, "children=" .. #ch:GetChildren())
-            end
+        if runsFolder then for _, ch in ipairs(runsFolder:GetChildren()) do log("Runs child:", ch.Name, ch.ClassName, "children=" .. #ch:GetChildren()) end
         else log("Runs: MISSING") end
-        log("tagged LiveFeed=" .. #CollectionService:GetTagged(CONFIG.TagLiveFeed),
-            "NearSound=" .. #CollectionService:GetTagged(CONFIG.TagNearSound))
+        log("tagged LiveFeed=" .. #CollectionService:GetTagged(CONFIG.TagLiveFeed), "NearSound=" .. #CollectionService:GetTagged(CONFIG.TagNearSound))
         local nm, nn, nk = 0, 0, 0
         for _ in pairs(models) do nm = nm + 1 end
         for _ in pairs(notebooks) do nn = nn + 1 end
@@ -1621,9 +1237,7 @@ local function runMainScript()
                 "legT=" .. n(m.legT), "armY=" .. n(m.armY), "yawHeadTorso=" .. n(m.yawHeadTorso),
                 "yawWaist=" .. n(m.yawWaist), "seatOffset=" .. n(off), "seat=" .. (seat and seat.Name or "none"))
         end
-        for _, entry in pairs(current) do
-            log("FLAGGED", entry.subject:GetFullName(), "score=" .. entry.score, reasonText(entry))
-        end
+        for _, entry in pairs(current) do log("FLAGGED", entry.subject:GetFullName(), "score=" .. entry.score, reasonText(entry)) end
         local function attrText(inst)
             local ok, a = pcall(inst.GetAttributes, inst)
             if not ok or not a or next(a) == nil then return nil end
@@ -1641,44 +1255,28 @@ local function runMainScript()
         end
         local la = attrText(LocalPlayer)
         if la then log("attrs LocalPlayer:", la) end
-        if runsFolder then
-            for _, ch in ipairs(runsFolder:GetChildren()) do
-                local t = attrText(ch)
-                if t then log("attrs", ch:GetFullName(), t) end
-            end
-        end
+        if runsFolder then for _, ch in ipairs(runsFolder:GetChildren()) do local t = attrText(ch); if t then log("attrs", ch:GetFullName(), t) end end end
         local shown, maxAng = 0, 0
         for model, hum in pairs(models) do
             if shown < 6 then
                 local t1, t2 = attrText(model), attrText(hum)
-                if t1 or t2 then
-                    shown = shown + 1
-                    log("attrs NPC", model:GetFullName(), t1 or "-", "| Humanoid:", t2 or "-")
-                end
+                if t1 or t2 then shown = shown + 1; log("attrs NPC", model:GetFullName(), t1 or "-", "| Humanoid:", t2 or "-") end
             end
             for _, d in ipairs(model:GetDescendants()) do
-                if d:IsA("Motor6D") then
-                    local _, ang = d.Transform:ToAxisAngle()
-                    maxAng = math.max(maxAng, math.deg(ang))
-                end
+                if d:IsA("Motor6D") then local _, ang = d.Transform:ToAxisAngle(); maxAng = math.max(maxAng, math.deg(ang)) end
             end
         end
         log("max Motor6D.Transform angle across NPCs (deg)=" .. string.format("%.1f", maxAng),
             maxAng < 1 and "-> animations do not drive Transform here; Pose/Twitch checks are blind" or "")
         log("event=" .. tostring(eventName), "lightsOut=" .. tostring(LocalPlayer:GetAttribute("LightsOut")),
-            "phase=" .. tostring(LocalPlayer:GetAttribute("Phase")),
-            "parasiteHost=" .. (parasite and parasite.model and parasite.model.Name or "-"))
+            "phase=" .. tostring(LocalPlayer:GetAttribute("Phase")), "parasiteHost=" .. (parasite and parasite.model and parasite.model.Name or "-"))
         local dcar = currentCar(Workspace.CurrentCamera)
         log("current car:", dcar and dcar:GetFullName() or "none")
         if dcar then
             local pf = dcar:FindFirstChild("Passengers")
-            for _, p in ipairs(pf and pf:GetChildren() or {}) do
-                log("  passenger", p.Name, attrText(p) or "-")
-            end
+            for _, p in ipairs(pf and pf:GetChildren() or {}) do log("  passenger", p.Name, attrText(p) or "-") end
         end
-        for model, kind in pairs(eventModels) do
-            log("event creature", kind, model:GetFullName(), attrText(model) or "-")
-        end
+        for model, kind in pairs(eventModels) do log("event creature", kind, model:GetFullName(), attrText(model) or "-") end
         for model, list in pairs(crowdInfo) do
             if model.Parent and #list > 0 then
                 local names = {}
@@ -1689,7 +1287,7 @@ local function runMainScript()
         log("--------------------------------------")
     end
 
-    ---------------------------------------------------------------- ui (FIXED attach)
+    ---------------------------------------------------------------- attach
     local function attach(inst)
         local candidates = {}
         if typeof(gethui) == "function" then
@@ -1702,9 +1300,9 @@ local function runMainScript()
         if okPG and pg then candidates[#candidates + 1] = pg end
         for _, parent in ipairs(candidates) do
             local ok = pcall(function() inst.Parent = parent end)
-            if ok and inst.Parent == parent then return true end
+            if ok and inst.Parent == parent then return true, parent.Name end
         end
-        return false
+        return false, "none"
     end
 
     local function refreshButtons() end
@@ -1714,29 +1312,18 @@ local function runMainScript()
         if p:GetAttribute("GuideScan") then return 99 end
         return (p:GetAttribute("RunScans") or 0) + (p:GetAttribute("SupScannerUses") or 0) + (p:GetAttribute("SupScanner") or 0)
     end
-
     local function scanAllowed()
         local p = LocalPlayer
-        return p:GetAttribute("InRun") == true
-            and p:GetAttribute("Phase") == "Watching"
-            and not p:GetAttribute("Down")
-            and p:GetAttribute("Difficulty") ~= "Nightmare"
-            and not p:GetAttribute("EmoteId")
-            and not p:GetAttribute("RadioOut")
-            and not p:GetAttribute("CoinFlip")
-            and not p:GetAttribute("Cutting")
-            and not p:GetAttribute("BrakeCam")
-            and not p:GetAttribute("FightCam")
-            and eventName ~= "NoShoot"
-            and eventName ~= "Secret"
+        return p:GetAttribute("InRun") == true and p:GetAttribute("Phase") == "Watching"
+            and not p:GetAttribute("Down") and p:GetAttribute("Difficulty") ~= "Nightmare"
+            and not p:GetAttribute("EmoteId") and not p:GetAttribute("RadioOut") and not p:GetAttribute("CoinFlip")
+            and not p:GetAttribute("Cutting") and not p:GetAttribute("BrakeCam") and not p:GetAttribute("FightCam")
+            and eventName ~= "NoShoot" and eventName ~= "Secret"
     end
-
     local function tryScan(now)
         if scanBusy or not state.autoScan or not scannerRemote or scansDone >= CONFIG.ScanMaxPerWagon then return end
         if not scanAllowed() or scansLeft() <= 0 then return end
-        for _, r in pairs(scanResult) do
-            if r == "Detected" then return end
-        end
+        for _, r in pairs(scanResult) do if r == "Detected" then return end end
         local cam = Workspace.CurrentCamera
         if not cam then return end
         local camPos = cam.CFrame.Position
@@ -1758,16 +1345,12 @@ local function runMainScript()
                 if model.Parent and not scanTried[model] and not scanResult[model] and (not car or carOf(model) == car) then
                     local p = subjectPosition(model)
                     local d = p and (p - camPos).Magnitude
-                    if d and d <= CONFIG.ScanRange and (not bestD or d < bestD) then
-                        target, bestD = model, d
-                    end
+                    if d and d <= CONFIG.ScanRange and (not bestD or d < bestD) then target, bestD = model, d end
                 end
             end
         end
         if not target then return end
-        scanBusy = true
-        scanTried[target] = true
-        scansDone = scansDone + 1
+        scanBusy = true; scanTried[target] = true; scansDone = scansDone + 1
         log("scanning", target.Name, "(" .. scansDone .. "/" .. CONFIG.ScanMaxPerWagon .. ")")
         task.spawn(function()
             local ok, err = pcall(function()
@@ -1776,13 +1359,9 @@ local function runMainScript()
                     local c = Workspace.CurrentCamera.CFrame.Position
                     return c, (part.Position - c).Unit
                 end
-                scannerRemote:FireServer("Out", true)
-                task.wait(0.4)
-                local c, d = look()
-                scannerRemote:FireServer("Start", target, c, d)
-                task.wait(CONFIG.ScanHoldSec)
-                c, d = look()
-                scannerRemote:FireServer("Finish", c, d)
+                scannerRemote:FireServer("Out", true); task.wait(0.4)
+                local c, d = look(); scannerRemote:FireServer("Start", target, c, d)
+                task.wait(CONFIG.ScanHoldSec); c, d = look(); scannerRemote:FireServer("Finish", c, d)
                 local t0 = os.clock()
                 while scanResult[target] == nil and os.clock() - t0 < 3.5 do task.wait(0.1) end
                 scannerRemote:FireServer("Out", false)
@@ -1791,17 +1370,11 @@ local function runMainScript()
             if scanResult[target] == nil then
                 scanFails = scanFails + 1
                 log("scan gave no result (server refused or too far?)")
-                if scanFails >= 2 then
-                    state.autoScan = false
-                    refreshButtons()
-                    log("auto-scan OFF: two scans in a row got no answer")
-                end
+                if scanFails >= 2 then state.autoScan = false; refreshButtons(); log("auto-scan OFF") end
             end
-            task.wait(0.4)
-            scanBusy = false
+            task.wait(0.4); scanBusy = false
         end)
     end
-
     local function updateStatus()
         if not statusLabel then return end
         local count, ready = 0, 0
@@ -1810,34 +1383,30 @@ local function runMainScript()
             count = count + 1
             if shootable(e) and (now - (e.since or now)) >= CONFIG.ConfirmSec then ready = ready + 1 end
         end
-        statusLabel.Text = string.format(
-            "Runs:%s  Fire:%s  Phase:%s  InRun:%s   flagged:%d  ready:%d",
-            runsFolder and "ok" or "X",
-            resolveFire() and "ok" or "X",
-            tostring(LocalPlayer:GetAttribute("Phase")),
-            tostring(LocalPlayer:GetAttribute("InRun")),
-            count,
-            ready
-        )
+        statusLabel.Text = string.format("Runs:%s  Fire:%s  Phase:%s  InRun:%s   flagged:%d  ready:%d",
+            runsFolder and "ok" or "X", resolveFire() and "ok" or "X",
+            tostring(LocalPlayer:GetAttribute("Phase")), tostring(LocalPlayer:GetAttribute("InRun")), count, ready)
     end
 
     local unload
 
+    ---------------------------------------------------------------- buildUi
     local function buildUi()
-        local INK       = Color3.fromRGB(17, 10, 13)
-        local INK_2     = Color3.fromRGB(24, 14, 18)
-        local INK_3     = Color3.fromRGB(34, 18, 24)
-        local RULE      = Color3.fromRGB(58, 26, 36)
-        local EMBER     = Color3.fromRGB(255, 88, 106)
+        print("[FTA] buildUi start")
+        local INK = Color3.fromRGB(17, 10, 13)
+        local INK_2 = Color3.fromRGB(24, 14, 18)
+        local INK_3 = Color3.fromRGB(34, 18, 24)
+        local RULE = Color3.fromRGB(58, 26, 36)
+        local EMBER = Color3.fromRGB(255, 88, 106)
         local EMBER_DIM = Color3.fromRGB(178, 54, 70)
-        local BONE      = Color3.fromRGB(244, 232, 236)
-        local ASH       = Color3.fromRGB(158, 128, 140)
-        local GOOD      = Color3.fromRGB(96, 226, 146)
+        local BONE = Color3.fromRGB(244, 232, 236)
+        local ASH = Color3.fromRGB(158, 128, 140)
+        local GOOD = Color3.fromRGB(96, 226, 146)
 
         gui = Instance.new("ScreenGui")
         gui.Name = "FTA_UI"
         gui.ResetOnSpawn = false
-        gui.DisplayOrder = 999
+        gui.DisplayOrder = 2147483647
         gui.IgnoreGuiInset = true
         gui.Enabled = true
 
@@ -1862,223 +1431,129 @@ local function runMainScript()
         rescale()
 
         local rail = Instance.new("Frame")
-        rail.Size = UDim2.fromOffset(126, 300)
-        rail.BackgroundColor3 = INK_2
-        rail.BorderSizePixel = 0
-        rail.Parent = panel
+        rail.Size = UDim2.fromOffset(126, 300); rail.BackgroundColor3 = INK_2; rail.BorderSizePixel = 0; rail.Parent = panel
         local railC = Instance.new("UICorner"); railC.CornerRadius = UDim.new(0, 12); railC.Parent = rail
         local railMask = Instance.new("Frame")
-        railMask.Size = UDim2.new(0, 12, 1, 0)
-        railMask.Position = UDim2.new(1, -12, 0, 0)
-        railMask.BackgroundColor3 = INK_2
-        railMask.BorderSizePixel = 0
-        railMask.Parent = rail
+        railMask.Size = UDim2.new(0, 12, 1, 0); railMask.Position = UDim2.new(1, -12, 0, 0)
+        railMask.BackgroundColor3 = INK_2; railMask.BorderSizePixel = 0; railMask.Parent = rail
 
         local div = Instance.new("Frame")
-        div.Size = UDim2.new(0, 1, 1, 0)
-        div.Position = UDim2.fromOffset(126, 0)
-        div.BackgroundColor3 = RULE
-        div.BorderSizePixel = 0
-        div.Parent = panel
+        div.Size = UDim2.new(0, 1, 1, 0); div.Position = UDim2.fromOffset(126, 0)
+        div.BackgroundColor3 = RULE; div.BorderSizePixel = 0; div.Parent = panel
 
         local avatarHolder = Instance.new("Frame")
-        avatarHolder.Size = UDim2.fromOffset(64, 64)
-        avatarHolder.Position = UDim2.fromOffset(31, 22)
-        avatarHolder.BackgroundColor3 = INK_3
-        avatarHolder.BorderSizePixel = 0
-        avatarHolder.Active = true
+        avatarHolder.Size = UDim2.fromOffset(64, 64); avatarHolder.Position = UDim2.fromOffset(31, 22)
+        avatarHolder.BackgroundColor3 = INK_3; avatarHolder.BorderSizePixel = 0; avatarHolder.Active = true
         avatarHolder.Parent = rail
         local avC = Instance.new("UICorner"); avC.CornerRadius = UDim.new(1, 0); avC.Parent = avatarHolder
         local avStroke = Instance.new("UIStroke"); avStroke.Color = EMBER_DIM; avStroke.Thickness = 1.5; avStroke.Parent = avatarHolder
 
         local avatarImg = Instance.new("ImageLabel")
-        avatarImg.Size = UDim2.fromScale(1, 1)
-        avatarImg.BackgroundTransparency = 1
-        avatarImg.Image = "rbxassetid://78841768689548"
-        avatarImg.ScaleType = Enum.ScaleType.Crop
+        avatarImg.Size = UDim2.fromScale(1, 1); avatarImg.BackgroundTransparency = 1
+        avatarImg.Image = "rbxassetid://78841768689548"; avatarImg.ScaleType = Enum.ScaleType.Crop
         avatarImg.Parent = avatarHolder
         local avImgC = Instance.new("UICorner"); avImgC.CornerRadius = UDim.new(1, 0); avImgC.Parent = avatarImg
 
         local uname = Instance.new("TextLabel")
-        uname.Size = UDim2.new(1, -16, 0, 14)
-        uname.Position = UDim2.fromOffset(8, 94)
-        uname.BackgroundTransparency = 1
-        uname.Active = true
-        uname.Font = Enum.Font.GothamBold
-        uname.TextSize = 11
-        uname.TextColor3 = BONE
-        uname.Text = LocalPlayer.Name
-        uname.TextTruncate = Enum.TextTruncate.AtEnd
+        uname.Size = UDim2.new(1, -16, 0, 14); uname.Position = UDim2.fromOffset(8, 94)
+        uname.BackgroundTransparency = 1; uname.Active = true
+        uname.Font = Enum.Font.GothamBold; uname.TextSize = 11; uname.TextColor3 = BONE
+        uname.Text = LocalPlayer.Name; uname.TextTruncate = Enum.TextTruncate.AtEnd
         uname.Parent = rail
 
         local role = Instance.new("TextLabel")
-        role.Size = UDim2.new(1, -16, 0, 12)
-        role.Position = UDim2.fromOffset(8, 110)
-        role.BackgroundTransparency = 1
-        role.Active = true
-        role.Font = Enum.Font.Gotham
-        role.TextSize = 9
-        role.TextColor3 = ASH
-        role.Text = "OPERATOR"
-        role.Parent = rail
+        role.Size = UDim2.new(1, -16, 0, 12); role.Position = UDim2.fromOffset(8, 110)
+        role.BackgroundTransparency = 1; role.Active = true
+        role.Font = Enum.Font.Gotham; role.TextSize = 9; role.TextColor3 = ASH
+        role.Text = "OPERATOR"; role.Parent = rail
 
         local tabHolder = Instance.new("Frame")
-        tabHolder.Size = UDim2.new(1, 0, 0, 118)
-        tabHolder.Position = UDim2.fromOffset(0, 138)
-        tabHolder.BackgroundTransparency = 1
-        tabHolder.Parent = rail
+        tabHolder.Size = UDim2.new(1, 0, 0, 118); tabHolder.Position = UDim2.fromOffset(0, 138)
+        tabHolder.BackgroundTransparency = 1; tabHolder.Parent = rail
 
         local activeTab = "filters"
         local tabButtons = {}
-
         local function mkTab(y, key, label)
             local t = Instance.new("TextButton")
-            t.Size = UDim2.new(1, 0, 0, 34)
-            t.Position = UDim2.fromOffset(0, y)
-            t.BackgroundColor3 = INK_2
-            t.BackgroundTransparency = 1
-            t.BorderSizePixel = 0
-            t.Font = Enum.Font.GothamMedium
-            t.TextSize = 12
-            t.TextColor3 = ASH
-            t.Text = label
-            t.TextXAlignment = Enum.TextXAlignment.Left
-            t.AutoButtonColor = false
-            t.Active = true
+            t.Size = UDim2.new(1, 0, 0, 34); t.Position = UDim2.fromOffset(0, y)
+            t.BackgroundColor3 = INK_2; t.BackgroundTransparency = 1; t.BorderSizePixel = 0
+            t.Font = Enum.Font.GothamMedium; t.TextSize = 12; t.TextColor3 = ASH; t.Text = label
+            t.TextXAlignment = Enum.TextXAlignment.Left; t.AutoButtonColor = false; t.Active = true
             t.Parent = tabHolder
             local pad = Instance.new("UIPadding"); pad.PaddingLeft = UDim.new(0, 18); pad.Parent = t
-
             local marker = Instance.new("Frame")
-            marker.Size = UDim2.fromOffset(2, 16)
-            marker.Position = UDim2.new(0, 0, 0.5, -8)
-            marker.BackgroundColor3 = EMBER
-            marker.BorderSizePixel = 0
-            marker.BackgroundTransparency = 1
+            marker.Size = UDim2.fromOffset(2, 16); marker.Position = UDim2.new(0, 0, 0.5, -8)
+            marker.BackgroundColor3 = EMBER; marker.BorderSizePixel = 0; marker.BackgroundTransparency = 1
             marker.Parent = t
-
             tabButtons[key] = { btn = t, marker = marker }
-            return t
         end
-
-        mkTab(0,  "filters", "Filters")
-        mkTab(34, "combat",  "Combat")
+        mkTab(0, "filters", "Filters")
+        mkTab(34, "combat", "Combat")
 
         local content = Instance.new("Frame")
-        content.Size = UDim2.new(1, -127, 1, 0)
-        content.Position = UDim2.fromOffset(127, 0)
-        content.BackgroundTransparency = 1
-        content.Parent = panel
+        content.Size = UDim2.new(1, -127, 1, 0); content.Position = UDim2.fromOffset(127, 0)
+        content.BackgroundTransparency = 1; content.Parent = panel
 
         local cHead = Instance.new("Frame")
-        cHead.Size = UDim2.new(1, 0, 0, 52)
-        cHead.BackgroundTransparency = 1
-        cHead.Active = true
+        cHead.Size = UDim2.new(1, 0, 0, 52); cHead.BackgroundTransparency = 1; cHead.Active = true
         cHead.Parent = content
 
         local cTitle = Instance.new("TextLabel")
-        cTitle.Size = UDim2.new(1, -60, 0, 20)
-        cTitle.Position = UDim2.fromOffset(20, 14)
-        cTitle.BackgroundTransparency = 1
-        cTitle.Font = Enum.Font.GothamBlack
-        cTitle.TextSize = 14
-        cTitle.TextColor3 = BONE
-        cTitle.TextXAlignment = Enum.TextXAlignment.Left
-        cTitle.Text = "FILTERS"
-        cTitle.Parent = cHead
+        cTitle.Size = UDim2.new(1, -60, 0, 20); cTitle.Position = UDim2.fromOffset(20, 14)
+        cTitle.BackgroundTransparency = 1; cTitle.Font = Enum.Font.GothamBlack
+        cTitle.TextSize = 14; cTitle.TextColor3 = BONE; cTitle.TextXAlignment = Enum.TextXAlignment.Left
+        cTitle.Text = "FILTERS"; cTitle.Parent = cHead
 
         local cSub = Instance.new("TextLabel")
-        cSub.Size = UDim2.new(1, -60, 0, 12)
-        cSub.Position = UDim2.fromOffset(20, 34)
-        cSub.BackgroundTransparency = 1
-        cSub.Font = Enum.Font.Gotham
-        cSub.TextSize = 9
-        cSub.TextColor3 = ASH
-        cSub.TextXAlignment = Enum.TextXAlignment.Left
-        cSub.Text = "detection layer"
-        cSub.Parent = cHead
+        cSub.Size = UDim2.new(1, -60, 0, 12); cSub.Position = UDim2.fromOffset(20, 34)
+        cSub.BackgroundTransparency = 1; cSub.Font = Enum.Font.Gotham; cSub.TextSize = 9; cSub.TextColor3 = ASH
+        cSub.TextXAlignment = Enum.TextXAlignment.Left; cSub.Text = "detection layer"; cSub.Parent = cHead
 
         local closeBtn = Instance.new("TextButton")
-        closeBtn.Size = UDim2.fromOffset(24, 24)
-        closeBtn.Position = UDim2.new(1, -34, 0, 14)
-        closeBtn.BackgroundColor3 = INK_3
-        closeBtn.BorderSizePixel = 0
-        closeBtn.Font = Enum.Font.GothamBold
-        closeBtn.TextSize = 13
-        closeBtn.TextColor3 = ASH
-        closeBtn.Text = "×"
-        closeBtn.AutoButtonColor = false
-        closeBtn.Active = true
+        closeBtn.Size = UDim2.fromOffset(24, 24); closeBtn.Position = UDim2.new(1, -34, 0, 14)
+        closeBtn.BackgroundColor3 = INK_3; closeBtn.BorderSizePixel = 0
+        closeBtn.Font = Enum.Font.GothamBold; closeBtn.TextSize = 13; closeBtn.TextColor3 = ASH
+        closeBtn.Text = "×"; closeBtn.AutoButtonColor = false; closeBtn.Active = true
         closeBtn.Parent = cHead
         local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0, 6); cc.Parent = closeBtn
         local cStroke = Instance.new("UIStroke"); cStroke.Color = RULE; cStroke.Thickness = 1; cStroke.Parent = closeBtn
 
         local cRule = Instance.new("Frame")
-        cRule.Size = UDim2.new(1, -40, 0, 1)
-        cRule.Position = UDim2.fromOffset(20, 52)
-        cRule.BackgroundColor3 = RULE
-        cRule.BorderSizePixel = 0
-        cRule.Parent = content
+        cRule.Size = UDim2.new(1, -40, 0, 1); cRule.Position = UDim2.fromOffset(20, 52)
+        cRule.BackgroundColor3 = RULE; cRule.BorderSizePixel = 0; cRule.Parent = content
 
         local rows = {}
         local function makeCatFrame(key)
             local f = Instance.new("Frame")
-            f.Size = UDim2.new(1, -40, 0, 128)
-            f.Position = UDim2.fromOffset(20, 62)
-            f.BackgroundTransparency = 1
-            f.Visible = false
-            f.Parent = content
+            f.Size = UDim2.new(1, -40, 0, 128); f.Position = UDim2.fromOffset(20, 62)
+            f.BackgroundTransparency = 1; f.Visible = false; f.Parent = content
             rows[key] = f
-            return f
         end
-
-        local filtersFrame = makeCatFrame("filters")
-        local combatFrame  = makeCatFrame("combat")
+        makeCatFrame("filters"); makeCatFrame("combat")
 
         local function makeToggle(parent, y, label, getter, setter)
             local row = Instance.new("Frame")
-            row.Size = UDim2.new(1, 0, 0, 38)
-            row.Position = UDim2.fromOffset(0, y)
-            row.BackgroundColor3 = INK_2
-            row.BorderSizePixel = 0
-            row.Parent = parent
+            row.Size = UDim2.new(1, 0, 0, 38); row.Position = UDim2.fromOffset(0, y)
+            row.BackgroundColor3 = INK_2; row.BorderSizePixel = 0; row.Parent = parent
             local rC = Instance.new("UICorner"); rC.CornerRadius = UDim.new(0, 8); rC.Parent = row
             local rS = Instance.new("UIStroke"); rS.Color = RULE; rS.Thickness = 1; rS.Transparency = 0.4; rS.Parent = row
-
             local lab = Instance.new("TextLabel")
-            lab.Size = UDim2.new(1, -70, 1, 0)
-            lab.Position = UDim2.fromOffset(14, 0)
-            lab.BackgroundTransparency = 1
-            lab.Font = Enum.Font.GothamMedium
-            lab.TextSize = 12
-            lab.TextColor3 = BONE
-            lab.TextXAlignment = Enum.TextXAlignment.Left
-            lab.Text = label
-            lab.Parent = row
-
+            lab.Size = UDim2.new(1, -70, 1, 0); lab.Position = UDim2.fromOffset(14, 0)
+            lab.BackgroundTransparency = 1; lab.Font = Enum.Font.GothamMedium
+            lab.TextSize = 12; lab.TextColor3 = BONE; lab.TextXAlignment = Enum.TextXAlignment.Left
+            lab.Text = label; lab.Parent = row
             local trackBg = Instance.new("Frame")
-            trackBg.Size = UDim2.fromOffset(38, 20)
-            trackBg.Position = UDim2.new(1, -52, 0.5, -10)
-            trackBg.BackgroundColor3 = INK_3
-            trackBg.BorderSizePixel = 0
-            trackBg.Parent = row
+            trackBg.Size = UDim2.fromOffset(38, 20); trackBg.Position = UDim2.new(1, -52, 0.5, -10)
+            trackBg.BackgroundColor3 = INK_3; trackBg.BorderSizePixel = 0; trackBg.Parent = row
             local tC = Instance.new("UICorner"); tC.CornerRadius = UDim.new(1, 0); tC.Parent = trackBg
             local tS = Instance.new("UIStroke"); tS.Color = RULE; tS.Thickness = 1; tS.Parent = trackBg
-
             local knob = Instance.new("Frame")
-            knob.Size = UDim2.fromOffset(14, 14)
-            knob.Position = UDim2.fromOffset(3, 3)
-            knob.BackgroundColor3 = ASH
-            knob.BorderSizePixel = 0
-            knob.Parent = trackBg
+            knob.Size = UDim2.fromOffset(14, 14); knob.Position = UDim2.fromOffset(3, 3)
+            knob.BackgroundColor3 = ASH; knob.BorderSizePixel = 0; knob.Parent = trackBg
             local kC = Instance.new("UICorner"); kC.CornerRadius = UDim.new(1, 0); kC.Parent = knob
-
             local hit = Instance.new("TextButton")
-            hit.Size = UDim2.fromScale(1, 1)
-            hit.BackgroundTransparency = 1
-            hit.Text = ""
-            hit.Active = true
+            hit.Size = UDim2.fromScale(1, 1); hit.BackgroundTransparency = 1; hit.Text = ""; hit.Active = true
             hit.Parent = row
-
             local function render()
                 local on = getter()
                 TweenService:Create(trackBg, TweenInfo.new(0.18), { BackgroundColor3 = on and EMBER_DIM or INK_3 }):Play()
@@ -2088,95 +1563,50 @@ local function runMainScript()
                     BackgroundColor3 = on and BONE or ASH,
                 }):Play()
             end
-
-            hit.Activated:Connect(function()
-                setter(not getter())
-                render()
-            end)
-            hit.MouseEnter:Connect(function()
-                TweenService:Create(rS, TweenInfo.new(0.15), { Transparency = 0, Color = EMBER_DIM }):Play()
-            end)
-            hit.MouseLeave:Connect(function()
-                TweenService:Create(rS, TweenInfo.new(0.15), { Transparency = 0.4, Color = RULE }):Play()
-            end)
-
+            hit.Activated:Connect(function() setter(not getter()); render() end)
+            hit.MouseEnter:Connect(function() TweenService:Create(rS, TweenInfo.new(0.15), { Transparency = 0, Color = EMBER_DIM }):Play() end)
+            hit.MouseLeave:Connect(function() TweenService:Create(rS, TweenInfo.new(0.15), { Transparency = 0.4, Color = RULE }):Play() end)
             render()
             return row, render
         end
 
         local function makeStepper(parent, y, label, getter, step)
             local row = Instance.new("Frame")
-            row.Size = UDim2.new(1, 0, 0, 38)
-            row.Position = UDim2.fromOffset(0, y)
-            row.BackgroundColor3 = INK_2
-            row.BorderSizePixel = 0
-            row.Parent = parent
+            row.Size = UDim2.new(1, 0, 0, 38); row.Position = UDim2.fromOffset(0, y)
+            row.BackgroundColor3 = INK_2; row.BorderSizePixel = 0; row.Parent = parent
             local rC = Instance.new("UICorner"); rC.CornerRadius = UDim.new(0, 8); rC.Parent = row
             local rS = Instance.new("UIStroke"); rS.Color = RULE; rS.Thickness = 1; rS.Transparency = 0.4; rS.Parent = row
-
             local lab = Instance.new("TextLabel")
-            lab.Size = UDim2.new(1, -110, 1, 0)
-            lab.Position = UDim2.fromOffset(14, 0)
-            lab.BackgroundTransparency = 1
-            lab.Font = Enum.Font.GothamMedium
-            lab.TextSize = 12
-            lab.TextColor3 = BONE
-            lab.TextXAlignment = Enum.TextXAlignment.Left
-            lab.Text = label
-            lab.Parent = row
-
+            lab.Size = UDim2.new(1, -110, 1, 0); lab.Position = UDim2.fromOffset(14, 0)
+            lab.BackgroundTransparency = 1; lab.Font = Enum.Font.GothamMedium
+            lab.TextSize = 12; lab.TextColor3 = BONE; lab.TextXAlignment = Enum.TextXAlignment.Left
+            lab.Text = label; lab.Parent = row
             local val = Instance.new("TextLabel")
-            val.Size = UDim2.fromOffset(20, 20)
-            val.Position = UDim2.new(1, -78, 0.5, -10)
-            val.BackgroundTransparency = 1
-            val.Font = Enum.Font.GothamBold
-            val.TextSize = 14
-            val.TextColor3 = EMBER
-            val.Text = tostring(getter())
-            val.Parent = row
-
+            val.Size = UDim2.fromOffset(20, 20); val.Position = UDim2.new(1, -78, 0.5, -10)
+            val.BackgroundTransparency = 1; val.Font = Enum.Font.GothamBold; val.TextSize = 14
+            val.TextColor3 = EMBER; val.Text = tostring(getter()); val.Parent = row
             local minus = Instance.new("TextButton")
-            minus.Size = UDim2.fromOffset(20, 20)
-            minus.Position = UDim2.new(1, -96, 0.5, -10)
-            minus.BackgroundColor3 = INK_3
-            minus.BorderSizePixel = 0
-            minus.Font = Enum.Font.GothamBold
-            minus.TextSize = 14
-            minus.TextColor3 = ASH
-            minus.Text = "−"
-            minus.AutoButtonColor = false
-            minus.Active = true
-            minus.Parent = row
+            minus.Size = UDim2.fromOffset(20, 20); minus.Position = UDim2.new(1, -96, 0.5, -10)
+            minus.BackgroundColor3 = INK_3; minus.BorderSizePixel = 0
+            minus.Font = Enum.Font.GothamBold; minus.TextSize = 14; minus.TextColor3 = ASH
+            minus.Text = "−"; minus.AutoButtonColor = false; minus.Active = true; minus.Parent = row
             local mC = Instance.new("UICorner"); mC.CornerRadius = UDim.new(0, 5); mC.Parent = minus
-
             local plus = Instance.new("TextButton")
-            plus.Size = UDim2.fromOffset(20, 20)
-            plus.Position = UDim2.new(1, -52, 0.5, -10)
-            plus.BackgroundColor3 = INK_3
-            plus.BorderSizePixel = 0
-            plus.Font = Enum.Font.GothamBold
-            plus.TextSize = 14
-            plus.TextColor3 = ASH
-            plus.Text = "+"
-            plus.AutoButtonColor = false
-            plus.Active = true
-            plus.Parent = row
+            plus.Size = UDim2.fromOffset(20, 20); plus.Position = UDim2.new(1, -52, 0.5, -10)
+            plus.BackgroundColor3 = INK_3; plus.BorderSizePixel = 0
+            plus.Font = Enum.Font.GothamBold; plus.TextSize = 14; plus.TextColor3 = ASH
+            plus.Text = "+"; plus.AutoButtonColor = false; plus.Active = true; plus.Parent = row
             local pC = Instance.new("UICorner"); pC.CornerRadius = UDim.new(0, 5); pC.Parent = plus
-
             local function render() val.Text = tostring(getter()) end
             minus.Activated:Connect(function() step(-1); render() end)
             plus.Activated:Connect(function() step(1); render() end)
             return row, render
         end
 
-        local _, renderEsp  = makeToggle(filtersFrame, 0,  "ESP", function() return state.esp end,
-            function(v) state.esp = v end)
-        local _, renderScan = makeToggle(filtersFrame, 48, "Auto-scan", function() return state.autoScan end,
-            function(v) state.autoScan = v end)
-
-        local _, renderShoot = makeToggle(combatFrame, 0, "Auto-shoot", function() return state.autoShoot end,
-            function(v) state.autoShoot = v end)
-        local _, renderScore = makeStepper(combatFrame, 48, "Score threshold",
+        local _, renderEsp = makeToggle(rows.filters, 0, "ESP", function() return state.esp end, function(v) state.esp = v end)
+        local _, renderScan = makeToggle(rows.filters, 48, "Auto-scan", function() return state.autoScan end, function(v) state.autoScan = v end)
+        local _, renderShoot = makeToggle(rows.combat, 0, "Auto-shoot", function() return state.autoShoot end, function(v) state.autoShoot = v end)
+        local _, renderScore = makeStepper(rows.combat, 48, "Score threshold",
             function() return state.minScore end,
             function(delta)
                 local v = state.minScore + delta
@@ -2185,33 +1615,20 @@ local function runMainScript()
             end)
 
         local statusStrip = Instance.new("Frame")
-        statusStrip.Size = UDim2.new(1, -40, 0, 40)
-        statusStrip.Position = UDim2.new(0, 20, 1, -52)
-        statusStrip.BackgroundColor3 = INK_2
-        statusStrip.BorderSizePixel = 0
-        statusStrip.Parent = content
+        statusStrip.Size = UDim2.new(1, -40, 0, 40); statusStrip.Position = UDim2.new(0, 20, 1, -52)
+        statusStrip.BackgroundColor3 = INK_2; statusStrip.BorderSizePixel = 0; statusStrip.Parent = content
         local ssC = Instance.new("UICorner"); ssC.CornerRadius = UDim.new(0, 8); ssC.Parent = statusStrip
         local ssS = Instance.new("UIStroke"); ssS.Color = RULE; ssS.Thickness = 1; ssS.Transparency = 0.4; ssS.Parent = statusStrip
-
         local dot = Instance.new("Frame")
-        dot.Size = UDim2.fromOffset(6, 6)
-        dot.Position = UDim2.fromOffset(12, 17)
-        dot.BackgroundColor3 = GOOD
-        dot.BorderSizePixel = 0
-        dot.Parent = statusStrip
+        dot.Size = UDim2.fromOffset(6, 6); dot.Position = UDim2.fromOffset(12, 17)
+        dot.BackgroundColor3 = GOOD; dot.BorderSizePixel = 0; dot.Parent = statusStrip
         local dotC = Instance.new("UICorner"); dotC.CornerRadius = UDim.new(1, 0); dotC.Parent = dot
-
         statusLabel = Instance.new("TextLabel")
-        statusLabel.Size = UDim2.new(1, -32, 1, 0)
-        statusLabel.Position = UDim2.fromOffset(24, 0)
-        statusLabel.BackgroundTransparency = 1
-        statusLabel.Font = Enum.Font.Code
-        statusLabel.TextSize = 10
-        statusLabel.TextXAlignment = Enum.TextXAlignment.Left
-        statusLabel.TextYAlignment = Enum.TextYAlignment.Center
-        statusLabel.TextColor3 = ASH
-        statusLabel.Text = ""
-        statusLabel.Parent = statusStrip
+        statusLabel.Size = UDim2.new(1, -32, 1, 0); statusLabel.Position = UDim2.fromOffset(24, 0)
+        statusLabel.BackgroundTransparency = 1; statusLabel.Font = Enum.Font.Code
+        statusLabel.TextSize = 10; statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+        statusLabel.TextYAlignment = Enum.TextYAlignment.Center; statusLabel.TextColor3 = ASH
+        statusLabel.Text = ""; statusLabel.Parent = statusStrip
 
         local function setTab(key)
             activeTab = key
@@ -2222,19 +1639,13 @@ local function runMainScript()
             end
             for k, f in pairs(rows) do f.Visible = (k == key) end
             cTitle.Text = (key == "filters") and "FILTERS" or "COMBAT"
-            cSub.Text   = (key == "filters") and "detection layer" or "engagement layer"
+            cSub.Text = (key == "filters") and "detection layer" or "engagement layer"
         end
-
         for k, data in pairs(tabButtons) do
             data.btn.Activated:Connect(function() setTab(k) end)
-            data.btn.MouseEnter:Connect(function()
-                if activeTab ~= k then TweenService:Create(data.btn, TweenInfo.new(0.15), { TextColor3 = BONE }):Play() end
-            end)
-            data.btn.MouseLeave:Connect(function()
-                if activeTab ~= k then TweenService:Create(data.btn, TweenInfo.new(0.15), { TextColor3 = ASH }):Play() end
-            end)
+            data.btn.MouseEnter:Connect(function() if activeTab ~= k then TweenService:Create(data.btn, TweenInfo.new(0.15), { TextColor3 = BONE }):Play() end end)
+            data.btn.MouseLeave:Connect(function() if activeTab ~= k then TweenService:Create(data.btn, TweenInfo.new(0.15), { TextColor3 = ASH }):Play() end end)
         end
-
         setTab("filters")
 
         refreshButtons = function()
@@ -2245,40 +1656,23 @@ local function runMainScript()
         end
 
         local floatBtn = Instance.new("ImageButton")
-        floatBtn.Name = "Orb"
-        floatBtn.Size = UDim2.fromOffset(48, 48)
-        floatBtn.Position = panel.Position
-        floatBtn.BackgroundColor3 = INK_2
-        floatBtn.BorderSizePixel = 0
-        floatBtn.Image = "rbxassetid://92620158630208"
-        floatBtn.ImageColor3 = EMBER
-        floatBtn.ImageTransparency = 0.1
-        floatBtn.ScaleType = Enum.ScaleType.Fit
-        floatBtn.AutoButtonColor = false
-        floatBtn.Visible = false
-        floatBtn.Active = true
-        floatBtn.Parent = gui
+        floatBtn.Name = "Orb"; floatBtn.Size = UDim2.fromOffset(48, 48); floatBtn.Position = panel.Position
+        floatBtn.BackgroundColor3 = INK_2; floatBtn.BorderSizePixel = 0
+        floatBtn.Image = "rbxassetid://92620158630208"; floatBtn.ImageColor3 = EMBER; floatBtn.ImageTransparency = 0.1
+        floatBtn.ScaleType = Enum.ScaleType.Fit; floatBtn.AutoButtonColor = false
+        floatBtn.Visible = false; floatBtn.Active = true; floatBtn.Parent = gui
         local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(1, 0); fc.Parent = floatBtn
         local fStroke = Instance.new("UIStroke"); fStroke.Color = EMBER_DIM; fStroke.Thickness = 1.5; fStroke.Parent = floatBtn
-
         local glow = Instance.new("Frame")
-        glow.Name = "Glow"
-        glow.AnchorPoint = Vector2.new(0.5, 0.5)
-        glow.Position = UDim2.fromScale(0.5, 0.5)
-        glow.Size = UDim2.new(1, 12, 1, 12)
-        glow.BackgroundColor3 = EMBER
-        glow.BackgroundTransparency = 0.85
-        glow.BorderSizePixel = 0
-        glow.ZIndex = -1
-        glow.Parent = floatBtn
+        glow.Name = "Glow"; glow.AnchorPoint = Vector2.new(0.5, 0.5); glow.Position = UDim2.fromScale(0.5, 0.5)
+        glow.Size = UDim2.new(1, 12, 1, 12); glow.BackgroundColor3 = EMBER; glow.BackgroundTransparency = 0.85
+        glow.BorderSizePixel = 0; glow.ZIndex = -1; glow.Parent = floatBtn
         local glowC = Instance.new("UICorner"); glowC.CornerRadius = UDim.new(1, 0); glowC.Parent = glow
 
         local function setPanel(open)
-            panel.Visible = open
-            floatBtn.Visible = not open
+            panel.Visible = open; floatBtn.Visible = not open
             if not open then floatBtn.Position = panel.Position end
         end
-
         closeBtn.Activated:Connect(function() setPanel(false) end)
         closeBtn.MouseEnter:Connect(function()
             TweenService:Create(closeBtn, TweenInfo.new(0.14), { BackgroundColor3 = EMBER, TextColor3 = INK }):Play()
@@ -2293,57 +1687,41 @@ local function runMainScript()
         local function attachDrag(zone)
             if not zone then return end
             zone.InputBegan:Connect(function(i)
-                if i.UserInputType == Enum.UserInputType.MouseButton1
-                    or i.UserInputType == Enum.UserInputType.Touch then
-                    dragging = true
-                    dragStart = i.Position
-                    startPos = panel.Position
+                if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+                    dragging = true; dragStart = i.Position; startPos = panel.Position
                 end
             end)
         end
-        attachDrag(cHead)
-        attachDrag(avatarHolder)
-        attachDrag(uname)
-        attachDrag(role)
+        attachDrag(cHead); attachDrag(avatarHolder); attachDrag(uname); attachDrag(role)
 
         track(UserInputService.InputChanged:Connect(function(i)
-            if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement
-                or i.UserInputType == Enum.UserInputType.Touch) then
+            if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
                 local d = i.Position - dragStart
-                panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
-                                           startPos.Y.Scale, startPos.Y.Offset + d.Y)
+                panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
             end
         end))
         track(UserInputService.InputEnded:Connect(function(i)
-            if i.UserInputType == Enum.UserInputType.MouseButton1
-                or i.UserInputType == Enum.UserInputType.Touch then
+            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
                 dragging = false
             end
         end))
 
         local fdrag, fstart, fpos = false, nil, nil
         track(floatBtn.InputBegan:Connect(function(i)
-            if i.UserInputType == Enum.UserInputType.MouseButton1
-                or i.UserInputType == Enum.UserInputType.Touch then
-                fdrag = true
-                fstart = i.Position
-                fpos = floatBtn.Position
+            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+                fdrag = true; fstart = i.Position; fpos = floatBtn.Position
             end
         end))
         track(UserInputService.InputChanged:Connect(function(i)
-            if fdrag and (i.UserInputType == Enum.UserInputType.MouseMovement
-                or i.UserInputType == Enum.UserInputType.Touch) then
+            if fdrag and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
                 local d = i.Position - fstart
-                floatBtn.Position = UDim2.new(fpos.X.Scale, fpos.X.Offset + d.X,
-                                              fpos.Y.Scale, fpos.Y.Offset + d.Y)
+                floatBtn.Position = UDim2.new(fpos.X.Scale, fpos.X.Offset + d.X, fpos.Y.Scale, fpos.Y.Offset + d.Y)
             end
         end))
         track(UserInputService.InputEnded:Connect(function(i)
-            if i.UserInputType == Enum.UserInputType.MouseButton1
-                or i.UserInputType == Enum.UserInputType.Touch then
+            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
                 if fdrag and fstart and (i.Position - fstart).Magnitude < 8 then
-                    panel.Position = floatBtn.Position
-                    setPanel(true)
+                    panel.Position = floatBtn.Position; setPanel(true)
                 end
                 fdrag = false
             end
@@ -2369,48 +1747,53 @@ local function runMainScript()
 
         refreshButtons()
 
-        if not attach(gui) then
-            pcall(function() gui.Parent = LocalPlayer:WaitForChild("PlayerGui", 5) end)
+        local okParent, where = attach(gui)
+        if not okParent then
+            local ok2, pg = pcall(function() return LocalPlayer:WaitForChild("PlayerGui", 5) end)
+            if ok2 and pg then pcall(function() gui.Parent = pg; where = "PlayerGui-fallback" end) end
         end
+        if not gui.Parent then
+            error("[FTA] FATAL: ScreenGui could not be parented anywhere (executor blocks CoreGui/PlayerGui)")
+        end
+        print("[FTA] ScreenGui parented to:", tostring(gui.Parent), "via", tostring(where))
+
         espFolder = Instance.new("Folder")
         espFolder.Name = "FTA_ESP"
-        attach(espFolder)
-        log("UI built. Panel visible=" .. tostring(panel.Visible),
-            "Parent=" .. tostring(panel.Parent and panel.Parent.Name))
+        espFolder.Parent = gui  -- guaranteed to have a parent because gui does
+
+        print("[FTA] buildUi complete. panel.Visible=", tostring(panel.Visible),
+            "gui.Enabled=", tostring(gui.Enabled))
     end
 
     function unload()
         state.alive = false
-        for _, c in ipairs(conns) do
-            pcall(function() c:Disconnect() end)
-        end
+        for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
         conns = {}
-        for subject, obj in pairs(espObjects) do
-            destroyEsp(obj)
-            espObjects[subject] = nil
-        end
+        for subject, obj in pairs(espObjects) do destroyEsp(obj); espObjects[subject] = nil end
         if espFolder then pcall(function() espFolder:Destroy() end) end
         if gui then pcall(function() gui:Destroy() end) end
         if ENV.__FTA_UNLOAD == unload then ENV.__FTA_UNLOAD = nil end
     end
-
     ENV.__FTA_UNLOAD = unload
 
+    print("[FTA] loading AnomalyInfo")
     local infoOk = loadAnomalyInfo()
-    log("AnomalyInfo:", infoOk and "loaded" or "NOT loaded - Id probe stays idle")
+    print("[FTA] AnomalyInfo:", infoOk and "loaded" or "not loaded")
+
+    print("[FTA] calling buildUi")
     local okUi, errUi = pcall(buildUi)
     if not okUi then
-        warn("[FTA] buildUi error:", tostring(errUi))
-        error("[FTA] buildUi failed: " .. tostring(errUi))
+        print("[FTA] buildUi FAILED:", tostring(errUi))
+        error("[FTA] buildUi: " .. tostring(errUi))
     end
+    print("[FTA] buildUi returned OK")
 
     task.spawn(function()
+        print("[FTA] waiting for Workspace.Runs")
         local runs = Workspace:WaitForChild(CONFIG.RunsName, 20)
         if not state.alive then return end
-        if not runs then
-            log("workspace." .. CONFIG.RunsName .. " not found after 20s - NPC / notebook / marker detectors stay idle")
-            return
-        end
+        if not runs then print("[FTA] Runs not found after 20s"); return end
+        print("[FTA] Runs found")
         runsFolder = runs
         track(runs.DescendantAdded:Connect(onAdded))
         track(runs.DescendantRemoving:Connect(onRemoving))
@@ -2422,77 +1805,35 @@ local function runMainScript()
         if not remotes or not state.alive then return end
         local function hook(name, fn)
             local r = remotes:WaitForChild(name, 10)
-            if r and r:IsA("RemoteEvent") and state.alive then
-                track(r.OnClientEvent:Connect(fn))
-            else
-                log("remote missing or not a RemoteEvent:", name)
-            end
+            if r and r:IsA("RemoteEvent") and state.alive then track(r.OnClientEvent:Connect(fn))
+            else log("remote missing:", name) end
         end
-        hook("EventFX", function(name)
-            eventName = (name ~= "Off") and tostring(name) or nil
-            log("event:", tostring(name))
-        end)
+        hook("EventFX", function(name) eventName = (name ~= "Off") and tostring(name) or nil end)
         hook("Parasite", function(kind, _, to, _, dur)
             if kind == "Hop" and typeof(to) == "Instance" then
                 local host = to:FindFirstAncestorOfClass("Model")
-                if host then
-                    parasite = { model = host, at = os.clock(), readyAt = os.clock() + (tonumber(dur) or 0.8) + 0.15 }
-                end
-            elseif kind == "Die" or kind == "Off" then
-                parasite = nil
-            end
+                if host then parasite = { model = host, at = os.clock(), readyAt = os.clock() + (tonumber(dur) or 0.8) + 0.15 } end
+            elseif kind == "Die" or kind == "Off" then parasite = nil end
         end)
         hook("WagonReset", function()
-            table.clear(baselines)
-            table.clear(preDark)
-            darkFrozen = false
-            parasite = nil
-            resetRunState()
+            table.clear(baselines); table.clear(preDark); darkFrozen = false; parasite = nil; resetRunState()
         end)
         hook("Scanner", function(kind, result, target)
             if kind == "Result" and typeof(target) == "Instance" then
-                scanResult[target] = result
-                scanFails = 0
-                log("SCAN RESULT", target.Name, tostring(result))
-            elseif kind == "Cancel" then
-                log("scanner: server cancelled the scan")
+                scanResult[target] = result; scanFails = 0
             end
         end)
         scannerRemote = remotes:FindFirstChild("Scanner")
-        hook("RunEvent", function(s) log("run event:", tostring(s)) end)
-        track(LocalPlayer:WaitForChild("PlayerGui").DescendantAdded:Connect(function(d)
-            if d:IsA("Sound") and d.Name:sub(1, 6) == "radio_" then
-                local hit
-                for id in pairs(anomalyById) do
-                    if d.Name:find(id, 1, true) then hit = id end
-                end
-                log("RADIO sound:", d.Name, hit and ("-> " .. hit) or "")
-            end
-        end))
         hook("Ending", function(data)
             if type(data) ~= "table" then return end
             local info = data.Missed and anomalyById[data.Missed]
-            log("ENDING", tostring(data.Type), "correct=" .. tostring(data.Correct),
-                "wrong=" .. tostring(data.Wrong), "missed=" .. tostring(data.Missed or "none"),
-                info and info.Name or "", info and info.Category or "")
-            if data.Missed or (tonumber(data.Wrong) or 0) > 0 then
-                log("---- MISS REPORT (paste this block) ----")
-                log("clue:", info and info.Clue or "?", "| tip:", info and info.Tip or "?")
-                for _, r in ipairs(lastRows) do
-                    log("  last flagged:", r.name, "score " .. r.score, r.text)
-                end
-                pcall(dump)
-                log("---- end of miss report ----")
-            end
+            log("ENDING", tostring(data.Type), "missed=" .. tostring(data.Missed or "none"), info and info.Name or "")
+            if data.Missed or (tonumber(data.Wrong) or 0) > 0 then pcall(dump) end
         end)
     end)
     track(LocalPlayer:GetAttributeChangedSignal("Phase"):Connect(resetRunState))
     track(LocalPlayer:GetAttributeChangedSignal("InRun"):Connect(function()
-        table.clear(baselines)
-        table.clear(preDark)
-        darkFrozen = false
-        eventName, parasite = nil, nil
-        resetRunState()
+        table.clear(baselines); table.clear(preDark); darkFrozen = false; eventName, parasite = nil, nil; resetRunState()
     end))
 
     local acc, lastErr = 0, 0
@@ -2502,38 +1843,27 @@ local function runMainScript()
         acc = acc + dt
         if acc >= CONFIG.ScanInterval then
             acc = 0
-            rebuild(now)
-            syncEsp()
-            updateStatus()
+            rebuild(now); syncEsp(); updateStatus()
         end
         tryScan(now)
         if state.autoShoot then
             tryShoot(now)
             if CONFIG.StopOnDown and lastShotAt and now - lastShotAt < 10 and LocalPlayer:GetAttribute("Down") then
-                state.autoShoot = false
-                refreshButtons()
-                log("auto-shoot OFF: Down after a shot at",
-                    lastShotEntry and lastShotEntry.subject:GetFullName() or "?",
-                    lastShotEntry and reasonText(lastShotEntry) or "")
-                lastShotAt = nil
+                state.autoShoot = false; refreshButtons(); lastShotAt = nil
             end
         end
     end
-
     track(RunService.Heartbeat:Connect(function(dt)
         if not state.alive then return end
         local ok, err = pcall(step, dt)
-        if not ok and os.clock() - lastErr > 5 then
-            lastErr = os.clock()
-            log("step error:", err)
-        end
+        if not ok and os.clock() - lastErr > 5 then lastErr = os.clock(); log("step error:", err) end
     end))
 
-    log("loaded. Auto-shoot starts OFF; toggles update live.")
+    print("[FTA] runMainScript COMPLETE — script is live")
 end
 
 -- ════════════════════════════════════════════════════════════
--- KEY UI (Crimson Frequency Theme)
+-- KEY UI
 -- ════════════════════════════════════════════════════════════
 local function buildKeyUI()
     local function new(class, props, children)
@@ -2546,24 +1876,16 @@ local function buildKeyUI()
         if parent then o.Parent = parent end
         return o
     end
-
     local function tw(o, t, props, style, dir)
-        local tween = TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), props)
-        tween:Play()
-        return tween
+        TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), props):Play()
     end
-
     local function corner(r) return new("UICorner", { CornerRadius = UDim.new(0, r) }) end
     local function round() return new("UICorner", { CornerRadius = UDim.new(1, 0) }) end
-
     local function seq(...)
         local cols, kps = { ... }, {}
-        for i, c in ipairs(cols) do
-            kps[i] = ColorSequenceKeypoint.new((i - 1) / (#cols - 1), c)
-        end
+        for i, c in ipairs(cols) do kps[i] = ColorSequenceKeypoint.new((i - 1) / (#cols - 1), c) end
         return ColorSequence.new(kps)
     end
-
     local RED_LIGHT = Color3.fromRGB(255, 90, 110)
     local RED_MAIN  = Color3.fromRGB(190, 25, 45)
     local RED_SOFT  = Color3.fromRGB(255, 140, 160)
@@ -2571,7 +1893,6 @@ local function buildKeyUI()
     local RED_FAIL  = Color3.fromRGB(200, 30, 50)
     local TEXT      = Color3.fromRGB(245, 235, 240)
     local DIM       = Color3.fromRGB(170, 135, 150)
-
     local LED_NORMAL  = seq(RED_LIGHT, RED_MAIN, RED_SOFT, RED_MAIN, RED_LIGHT)
     local LED_SUCCESS = seq(GREEN, Color3.fromRGB(180, 255, 210), GREEN, Color3.fromRGB(180, 255, 210), GREEN)
     local LED_FAIL    = seq(RED_FAIL, RED_SOFT, RED_FAIL, RED_SOFT, RED_FAIL)
@@ -2581,157 +1902,72 @@ local function buildKeyUI()
         if ok and p then return p end
         return LocalPlayer:WaitForChild("PlayerGui")
     end
-
     local guiParent = getParent()
     local old = guiParent:FindFirstChild("AnomalyKeyPanel")
     if old then old:Destroy() end
-
     local keyGui = new("ScreenGui", {
-        Name = "AnomalyKeyPanel",
-        ResetOnSpawn = false,
-        IgnoreGuiInset = true,
-        DisplayOrder = 999,
-        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        Name = "AnomalyKeyPanel", ResetOnSpawn = false, IgnoreGuiInset = true,
+        DisplayOrder = 2147483647, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
     })
     local okParent = pcall(function() keyGui.Parent = guiParent end)
     if not okParent or not keyGui.Parent then keyGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
-
     local alive = true
     local conns = {}
-
     local function destroyAll()
         alive = false
         for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
         if keyGui then keyGui:Destroy() end
     end
-
-    local backdrop = new("Frame", {
-        Size = UDim2.fromScale(1, 1),
-        BackgroundColor3 = Color3.fromRGB(4, 2, 6),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        Parent = keyGui,
-    })
+    local backdrop = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(4, 2, 6),
+        BackgroundTransparency = 1, BorderSizePixel = 0, Parent = keyGui })
     tw(backdrop, 0.8, { BackgroundTransparency = 0.45 })
-
     local W, H = 440, 324
-
-    local root = new("Frame", {
-        Name = "Root",
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(W, H),
-        BackgroundTransparency = 1,
-        Parent = keyGui,
-    })
-
+    local root = new("Frame", { Name = "Root", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, Parent = keyGui })
     local function calcScale()
         local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
         return math.clamp(math.min(vp.X / 480, vp.Y / 380), 0.5, 1.15)
     end
     local baseScale = calcScale()
     local uiScale = new("UIScale", { Scale = baseScale * 0.82, Parent = root })
-
-    local glow = new("ImageLabel", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.new(1, 70, 1, 70),
-        BackgroundTransparency = 1,
-        Image = "rbxassetid://5028857084",
-        ScaleType = Enum.ScaleType.Slice,
-        SliceCenter = Rect.new(24, 24, 276, 276),
-        ImageColor3 = RED_LIGHT,
-        ImageTransparency = 1,
-        ZIndex = 0,
-        Parent = root,
-    })
-
-    local led = new("Frame", {
-        Size = UDim2.fromScale(1, 1),
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BorderSizePixel = 0,
-        Parent = root,
-    }, { corner(18) })
+    local glow = new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.new(1, 70, 1, 70), BackgroundTransparency = 1, Image = "rbxassetid://5028857084",
+        ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(24, 24, 276, 276),
+        ImageColor3 = RED_LIGHT, ImageTransparency = 1, ZIndex = 0, Parent = root })
+    local led = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1),
+        BorderSizePixel = 0, Parent = root }, { corner(18) })
     local ledGrad = new("UIGradient", { Color = LED_NORMAL, Parent = led })
-
-    local main = new("CanvasGroup", {
-        Position = UDim2.fromOffset(2, 2),
-        Size = UDim2.new(1, -4, 1, -4),
-        BackgroundColor3 = Color3.fromRGB(16, 8, 14),
-        BorderSizePixel = 0,
-        GroupTransparency = 1,
-        Parent = root,
-    }, { corner(16) })
-    new("Frame", {
-        Size = UDim2.fromScale(1, 1),
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BorderSizePixel = 0,
-        Parent = main,
-    }, {
-        new("UIGradient", {
-            Color = seq(Color3.fromRGB(42, 14, 26), Color3.fromRGB(12, 6, 12), Color3.fromRGB(20, 8, 16)),
-            Rotation = 90,
-        }),
+    local main = new("CanvasGroup", { Position = UDim2.fromOffset(2, 2), Size = UDim2.new(1, -4, 1, -4),
+        BackgroundColor3 = Color3.fromRGB(16, 8, 14), BorderSizePixel = 0, GroupTransparency = 1, Parent = root }, { corner(16) })
+    new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Parent = main }, {
+        new("UIGradient", { Color = seq(Color3.fromRGB(42, 14, 26), Color3.fromRGB(12, 6, 12), Color3.fromRGB(20, 8, 16)), Rotation = 90 }),
     })
-
-    local dragZone = new("Frame", {
-        Size = UDim2.new(1, 0, 0, 186),
-        BackgroundTransparency = 1,
-        Active = true,
-        Parent = main,
-    })
-
-    local fx = new("Frame", {
-        Size = UDim2.fromScale(1, 1),
-        BackgroundTransparency = 1,
-        ClipsDescendants = true,
-        Parent = main,
-    })
-
+    new("Frame", { Size = UDim2.new(1, 0, 0, 186), BackgroundTransparency = 1, Active = true, Parent = main })
+    local fx = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ClipsDescendants = true, Parent = main })
     local function spawnParticle(big)
         task.spawn(function()
             local sz = big and math.random(28, 50) or math.random(2, 4)
             local colors = { RED_LIGHT, RED_MAIN, RED_SOFT, TEXT }
-            local p = new("Frame", {
-                Size = UDim2.fromOffset(sz, sz),
-                BackgroundColor3 = colors[math.random(1, big and 3 or 4)],
-                BackgroundTransparency = 1,
-                BorderSizePixel = 0,
-                Parent = fx,
-            }, { round() })
+            local p = new("Frame", { Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = colors[math.random(1, big and 3 or 4)],
+                BackgroundTransparency = 1, BorderSizePixel = 0, Parent = fx }, { round() })
             task.wait(math.random() * 5)
             while alive and p.Parent do
                 local x = math.random(0, W - 10)
                 local dur = big and math.random(10, 16) or math.random(5, 9)
                 p.Position = UDim2.fromOffset(x, H + 20)
                 p.BackgroundTransparency = big and 0.93 or 0.25
-                tw(p, dur, {
-                    Position = UDim2.fromOffset(x + math.random(-50, 50), -50),
-                    BackgroundTransparency = 1,
-                }, Enum.EasingStyle.Linear)
+                tw(p, dur, { Position = UDim2.fromOffset(x + math.random(-50, 50), -50), BackgroundTransparency = 1 }, Enum.EasingStyle.Linear)
                 task.wait(dur)
             end
         end)
     end
     for _ = 1, 4 do spawnParticle(true) end
     for _ = 1, 18 do spawnParticle(false) end
-
-    local scan = new("Frame", {
-        Size = UDim2.new(1, 0, 0, 46),
-        Position = UDim2.fromOffset(0, -46),
-        BackgroundColor3 = RED_LIGHT,
-        BorderSizePixel = 0,
-        Parent = main,
-    })
-    new("UIGradient", {
-        Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 1),
-            NumberSequenceKeypoint.new(0.5, 0.93),
-            NumberSequenceKeypoint.new(1, 1),
-        }),
-        Rotation = 90,
-        Parent = scan,
-    })
+    local scan = new("Frame", { Size = UDim2.new(1, 0, 0, 46), Position = UDim2.fromOffset(0, -46),
+        BackgroundColor3 = RED_LIGHT, BorderSizePixel = 0, Parent = main })
+    new("UIGradient", { Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.93), NumberSequenceKeypoint.new(1, 1),
+    }), Rotation = 90, Parent = scan })
     task.spawn(function()
         while alive do
             scan.Position = UDim2.fromOffset(0, -46)
@@ -2739,163 +1975,51 @@ local function buildKeyUI()
             task.wait(5)
         end
     end)
-
-    local halo = new("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.5, 0, 0, 62),
-        Size = UDim2.fromOffset(150, 150),
-        BackgroundColor3 = RED_MAIN,
-        BackgroundTransparency = 0.86,
-        BorderSizePixel = 0,
-        Parent = main,
-    }, { round() })
-
-    local avatarHolder = new("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0),
-        Position = UDim2.new(0.5, 0, 0, 14),
-        Size = UDim2.fromOffset(94, 94),
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BorderSizePixel = 0,
-        Parent = main,
-    }, { round() })
-    local ringGrad = new("UIGradient", { Color = seq(RED_LIGHT, RED_MAIN, RED_SOFT, RED_LIGHT), Parent = avatarHolder })
-
-    local avatarBg = new("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.new(1, -6, 1, -6),
-        BackgroundColor3 = Color3.fromRGB(20, 8, 14),
-        BorderSizePixel = 0,
-        ClipsDescendants = true,
-        Parent = avatarHolder,
-    }, { round() })
-
-    new("ImageLabel", {
-        Size = UDim2.fromScale(1, 1),
-        BackgroundTransparency = 1,
-        Image = "rbxassetid://78841768689548",
-        ScaleType = Enum.ScaleType.Crop,
-        Parent = avatarBg,
-    }, { round() })
-
-    local title = new("TextLabel", {
-        Position = UDim2.fromOffset(0, 110),
-        Size = UDim2.new(1, 0, 0, 30),
-        BackgroundTransparency = 1,
-        Text = "Find The Anomaly",
-        Font = Enum.Font.GothamBlack,
-        TextSize = 22,
-        TextColor3 = Color3.new(1, 1, 1),
-        Parent = main,
-    })
-    local titleGrad = new("UIGradient", { Color = seq(RED_LIGHT, RED_MAIN, RED_SOFT, RED_MAIN, RED_LIGHT), Parent = title })
-
-    new("TextLabel", {
-        Position = UDim2.fromOffset(0, 140),
-        Size = UDim2.new(1, 0, 0, 14),
-        BackgroundTransparency = 1,
-        Text = "By Undocalls",
-        Font = Enum.Font.GothamMedium,
-        TextSize = 11,
-        TextColor3 = RED_LIGHT,
-        Parent = main,
-    })
-
-    new("TextLabel", {
-        Position = UDim2.fromOffset(0, 158),
-        Size = UDim2.new(1, 0, 0, 18),
-        BackgroundTransparency = 1,
-        RichText = true,
-        Text = '<font color="#ff5a6e">•</font>  OPERATOR  <font color="#ffffff"><b>@' .. LocalPlayer.Name .. '</b></font>',
-        Font = Enum.Font.Gotham,
-        TextSize = 12,
-        TextColor3 = DIM,
-        Parent = main,
-    })
-
-    local closeBtn = new("TextButton", {
-        AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -12, 0, 12),
-        Size = UDim2.fromOffset(26, 26),
-        BackgroundColor3 = Color3.fromRGB(40, 14, 22),
-        Text = "X",
-        Font = Enum.Font.GothamBold,
-        TextSize = 12,
-        TextColor3 = DIM,
-        AutoButtonColor = false,
-        Active = true,
-        Parent = main,
-    }, { round() })
-
+    new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 62),
+        Size = UDim2.fromOffset(150, 150), BackgroundColor3 = RED_MAIN, BackgroundTransparency = 0.86,
+        BorderSizePixel = 0, Parent = main }, { round() })
+    local avatarHolder = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14),
+        Size = UDim2.fromOffset(94, 94), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Parent = main }, { round() })
+    new("UIGradient", { Color = seq(RED_LIGHT, RED_MAIN, RED_SOFT, RED_LIGHT), Parent = avatarHolder })
+    local avatarBg = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.new(1, -6, 1, -6), BackgroundColor3 = Color3.fromRGB(20, 8, 14), BorderSizePixel = 0,
+        ClipsDescendants = true, Parent = avatarHolder }, { round() })
+    new("ImageLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+        Image = "rbxassetid://78841768689548", ScaleType = Enum.ScaleType.Crop, Parent = avatarBg }, { round() })
+    local title = new("TextLabel", { Position = UDim2.fromOffset(0, 110), Size = UDim2.new(1, 0, 0, 30),
+        BackgroundTransparency = 1, Text = "Find The Anomaly", Font = Enum.Font.GothamBlack, TextSize = 22,
+        TextColor3 = Color3.new(1, 1, 1), Parent = main })
+    new("UIGradient", { Color = seq(RED_LIGHT, RED_MAIN, RED_SOFT, RED_MAIN, RED_LIGHT), Parent = title })
+    new("TextLabel", { Position = UDim2.fromOffset(0, 140), Size = UDim2.new(1, 0, 0, 14), BackgroundTransparency = 1,
+        Text = "By Undocalls", Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = RED_LIGHT, Parent = main })
+    new("TextLabel", { Position = UDim2.fromOffset(0, 158), Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1,
+        RichText = true, Text = '<font color="#ff5a6e">•</font>  OPERATOR  <font color="#ffffff"><b>@' .. LocalPlayer.Name .. '</b></font>',
+        Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = DIM, Parent = main })
+    local closeBtn = new("TextButton", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 12),
+        Size = UDim2.fromOffset(26, 26), BackgroundColor3 = Color3.fromRGB(40, 14, 22), Text = "X",
+        Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = DIM, AutoButtonColor = false, Active = true, Parent = main }, { round() })
     local SLOT_Y = 190
-    local slot = new("CanvasGroup", {
-        Position = UDim2.fromOffset(22, SLOT_Y + 8),
-        Size = UDim2.fromOffset(W - 48, 42),
-        BackgroundColor3 = Color3.fromRGB(24, 10, 18),
-        GroupTransparency = 1,
-        Visible = false,
-        Parent = main,
-    }, { corner(10) })
+    local slot = new("CanvasGroup", { Position = UDim2.fromOffset(22, SLOT_Y + 8), Size = UDim2.fromOffset(W - 48, 42),
+        BackgroundColor3 = Color3.fromRGB(24, 10, 18), GroupTransparency = 1, Visible = false, Parent = main }, { corner(10) })
     local slotStroke = new("UIStroke", { Color = RED_MAIN, Thickness = 1.5, Transparency = 0.2, Parent = slot })
-
-    local box = new("TextBox", {
-        Size = UDim2.new(1, -24, 1, 0),
-        Position = UDim2.fromOffset(12, 0),
-        BackgroundTransparency = 1,
-        Text = "",
-        PlaceholderText = "ENTER YOUR KEY",
-        PlaceholderColor3 = Color3.fromRGB(120, 80, 100),
-        TextColor3 = TEXT,
-        Font = Enum.Font.GothamMedium,
-        TextSize = 14,
-        ClearTextOnFocus = false,
-        Parent = slot,
-    })
+    local box = new("TextBox", { Size = UDim2.new(1, -24, 1, 0), Position = UDim2.fromOffset(12, 0), BackgroundTransparency = 1,
+        Text = "", PlaceholderText = "ENTER YOUR KEY", PlaceholderColor3 = Color3.fromRGB(120, 80, 100), TextColor3 = TEXT,
+        Font = Enum.Font.GothamMedium, TextSize = 14, ClearTextOnFocus = false, Parent = slot })
     box.Focused:Connect(function() tw(slotStroke, 0.25, { Color = RED_LIGHT, Transparency = 0 }) end)
     box.FocusLost:Connect(function() tw(slotStroke, 0.25, { Color = RED_MAIN, Transparency = 0.2 }) end)
-
-    local btnRow = new("Frame", {
-        Position = UDim2.fromOffset(22, 242),
-        Size = UDim2.fromOffset(W - 48, 42),
-        BackgroundTransparency = 1,
-        Parent = main,
-    })
-
+    local btnRow = new("Frame", { Position = UDim2.fromOffset(22, 242), Size = UDim2.fromOffset(W - 48, 42),
+        BackgroundTransparency = 1, Parent = main })
     local function makeButton(text, pos, filled)
-        local body = new("Frame", {
-            Position = pos,
-            Size = UDim2.new(0.5, -6, 1, 0),
-            BackgroundColor3 = filled and Color3.new(1, 1, 1) or Color3.fromRGB(26, 10, 20),
-            BorderSizePixel = 0,
-            Parent = btnRow,
-        }, { corner(10) })
-        local stroke = new("UIStroke", {
-            Color = filled and RED_LIGHT or RED_MAIN,
-            Thickness = 1.5,
-            Transparency = filled and 1 or 0.25,
-            Parent = body,
-        })
+        local body = new("Frame", { Position = pos, Size = UDim2.new(0.5, -6, 1, 0),
+            BackgroundColor3 = filled and Color3.new(1, 1, 1) or Color3.fromRGB(26, 10, 20), BorderSizePixel = 0, Parent = btnRow }, { corner(10) })
+        local stroke = new("UIStroke", { Color = filled and RED_LIGHT or RED_MAIN, Thickness = 1.5,
+            Transparency = filled and 1 or 0.25, Parent = body })
         local scale = new("UIScale", { Scale = 1, Parent = body })
-        local grad
-        if filled then
-            grad = new("UIGradient", { Color = seq(RED_LIGHT, RED_MAIN, RED_LIGHT), Parent = body })
-        end
-        local label = new("TextLabel", {
-            Size = UDim2.fromScale(1, 1),
-            BackgroundTransparency = 1,
-            Text = text,
-            Font = Enum.Font.GothamBold,
-            TextSize = 14,
-            TextColor3 = filled and Color3.fromRGB(16, 4, 8) or TEXT,
-            Parent = body,
-        })
-        local hit = new("TextButton", {
-            Size = UDim2.fromScale(1, 1),
-            BackgroundTransparency = 1,
-            Text = "",
-            Active = true,
-            Parent = body,
-        })
+        if filled then new("UIGradient", { Color = seq(RED_LIGHT, RED_MAIN, RED_LIGHT), Parent = body }) end
+        local label = new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = text,
+            Font = Enum.Font.GothamBold, TextSize = 14,
+            TextColor3 = filled and Color3.fromRGB(16, 4, 8) or TEXT, Parent = body })
+        local hit = new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", Active = true, Parent = body })
         hit.MouseEnter:Connect(function()
             tw(scale, 0.18, { Scale = 1.04 })
             if filled then tw(stroke, 0.18, { Transparency = 0 }) else
@@ -2910,29 +2034,17 @@ local function buildKeyUI()
                 tw(body, 0.18, { BackgroundColor3 = Color3.fromRGB(26, 10, 20) })
             end
         end)
-        hit.MouseButton1Down:Connect(function() tw(scale, 0.08, { Scale = 0.96 }) end)
-        hit.MouseButton1Up:Connect(function() tw(scale, 0.12, { Scale = 1.04 }) end)
-        return { Body = body, Label = label, Hit = hit, Grad = grad }
+        return { Hit = hit }
     end
-
     local getKeyBtn = makeButton("GET KEY", UDim2.fromOffset(0, 0), false)
-    local enterBtn  = makeButton("ENTER", UDim2.new(0.5, 6, 0, 0), true)
-
-    local status = new("TextLabel", {
-        Position = UDim2.fromOffset(0, 292),
-        Size = UDim2.new(1, 0, 0, 18),
-        BackgroundTransparency = 1,
-        Text = "•  AWAITING KEY",
-        Font = Enum.Font.GothamMedium,
-        TextSize = 11,
-        TextColor3 = DIM,
-        Parent = main,
-    })
+    local enterBtn = makeButton("ENTER", UDim2.new(0.5, 6, 0, 0), true)
+    local status = new("TextLabel", { Position = UDim2.fromOffset(0, 292), Size = UDim2.new(1, 0, 0, 18),
+        BackgroundTransparency = 1, Text = "•  AWAITING KEY", Font = Enum.Font.GothamMedium, TextSize = 11,
+        TextColor3 = DIM, Parent = main })
     local function setStatus(text, color)
         status.Text = text
         tw(status, 0.25, { TextColor3 = color or DIM })
     end
-
     getKeyBtn.Hit.MouseButton1Click:Connect(function()
         local raw = tostring(DISCORD_LINK)
         local code = raw:match("discord%.gg/([%w%-_]+)") or raw:match("discord%.com/invite/([%w%-_]+)") or raw
@@ -2941,42 +2053,40 @@ local function buildKeyUI()
         pcall(function()
             local req = (syn and syn.request) or http_request or request
             if req then
-                req({
-                    Url = "http://127.0.0.1:6463/rpc?v=1",
-                    Method = "POST",
+                req({ Url = "http://127.0.0.1:6463/rpc?v=1", Method = "POST",
                     Headers = { ["Content-Type"] = "application/json" },
-                    Body = HttpService:JSONEncode({
-                        cmd = "INVITE_BROWSER",
-                        args = { code = code },
-                        nonce = HttpService:GenerateGUID(false),
-                    }),
-                })
+                    Body = HttpService:JSONEncode({ cmd = "INVITE_BROWSER", args = { code = code }, nonce = HttpService:GenerateGUID(false) }) })
             end
         end)
         setStatus("•  KEY SENT TO DISCORD", RED_LIGHT)
     end)
 
+    -- SAVE FIRST, THEN LAUNCH (fixes the loop)
     enterBtn.Hit.MouseButton1Click:Connect(function()
         local entered = box.Text
+        print("[FTA] enter clicked, entered len=" .. tostring(#entered))
         if entered == VALID_KEY then
-            setStatus("•  VERIFIED", GREEN)
+            print("[FTA] key matches, saving first")
+            local saved = saveVerification()
+            print("[FTA] saveVerification ->", tostring(saved))
+            setStatus("•  VERIFIED — launching…", GREEN)
             tw(ledGrad, 0.35, { Color = LED_SUCCESS })
             tw(glow, 0.35, { ImageTransparency = 0.7 })
-            task.wait(0.35)
-            print("[FTA] launching main script...")
+            print("[FTA] calling runMainScript via pcall")
             local okRun, errRun = pcall(runMainScript)
             if okRun then
-                saveVerification()
+                print("[FTA] runMainScript returned true; closing key UI")
                 if keyGui then pcall(function() keyGui:Destroy() end) end
-                print("[FTA] main script launched, key UI closed.")
             else
                 local msg = tostring(errRun)
-                local line = msg:match("^[^\n]+") or msg
-                setStatus("•  ERR: " .. line:sub(1, 50), RED_FAIL)
+                print("[FTA] runMainScript ERROR:", msg)
+                warn("[FTA] runMainScript ERROR:", msg)
+                setStatus("•  LAUNCH ERR (saved — re-execute)", RED_FAIL)
                 tw(ledGrad, 0.3, { Color = LED_FAIL })
-                warn("[FTA] launch error:", msg)
+                toastError("launch error:\n" .. msg)
             end
         else
+            print("[FTA] key mismatch. entered=[", entered, "] expected=[", VALID_KEY, "]")
             setStatus("•  INVALID KEY", RED_FAIL)
             tw(ledGrad, 0.2, { Color = LED_FAIL })
             tw(slotStroke, 0.12, { Transparency = 0 })
@@ -2986,9 +2096,7 @@ local function buildKeyUI()
             tw(ledGrad, 0.5, { Color = LED_NORMAL })
         end
     end)
-
     closeBtn.Activated:Connect(function() destroyAll() end)
-
     task.spawn(function()
         task.wait(0.05)
         tw(main, 0.55, { GroupTransparency = 0 })
@@ -3000,12 +2108,21 @@ local function buildKeyUI()
     end)
 end
 
+-- ════════════════════════════════════════════════════════════
+-- BOOT
+-- ════════════════════════════════════════════════════════════
+print("[FTA] script started. canFS=" .. tostring(canFS) .. " isSaved=" .. tostring(isSaved()))
 if isSaved() then
+    print("[FTA] saved key found — launching directly")
     local ok, err = pcall(runMainScript)
     if not ok then
-        warn("[FTA] launch error:", tostring(err))
+        print("[FTA] direct launch FAILED:", tostring(err))
+        warn("[FTA] direct launch failed:", tostring(err))
+        toastError("saved-key launch failed:\n" .. tostring(err))
+        print("[FTA] falling back to key UI")
         buildKeyUI()
     end
 else
+    print("[FTA] no saved key — showing key UI")
     buildKeyUI()
 end
