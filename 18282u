@@ -2212,6 +2212,7 @@ local function runMainScript()
         panel.BorderSizePixel = 0
         panel.ClipsDescendants = true
         panel.Active = true
+        panel.Visible = true
         panel.Parent = gui
         local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(0, 12); pc.Parent = panel
         local pStroke = Instance.new("UIStroke"); pStroke.Color = RULE; pStroke.Thickness = 1; pStroke.Parent = panel
@@ -2611,11 +2612,11 @@ local function runMainScript()
         setTab("filters")
 
         -- refreshButtons is replaced with the toggle-aware version
-        refreshButtons = function()
-            if renderEsp then renderEsp() end
-            if renderScan then renderScan() end
-            if renderShoot then renderShoot() end
-            if renderScore then renderScore() end
+                refreshButtons = function()
+            if renderEsp then pcall(renderEsp) end
+            if renderScan then pcall(renderScan) end
+            if renderShoot then pcall(renderShoot) end
+            if renderScore then pcall(renderScore) end
         end
 
         -- floating orb
@@ -3357,7 +3358,7 @@ local function buildKeyUI()
         setStatus("•  KEY SENT TO DISCORD", RED_LIGHT)
     end)
 
-    enterBtn.Hit.MouseButton1Click:Connect(function()
+        enterBtn.Hit.MouseButton1Click:Connect(function()
         local entered = box.Text
         if entered == VALID_KEY then
             setStatus("•  VERIFIED", GREEN)
@@ -3365,13 +3366,13 @@ local function buildKeyUI()
             tw(glow, 0.35, { ImageTransparency = 0.7 })
             task.wait(0.55)
             saveVerification()
-            local ok = pcall(function()
-                keyGui:Destroy()
-            end)
-            if ok then
-                runMainScript()
+            local okRun, errRun = pcall(runMainScript)
+            if okRun then
+                pcall(function() keyGui:Destroy() end)
             else
-                setStatus("•  LAUNCH FAILED", RED_FAIL)
+                setStatus("•  LAUNCH FAILED (check console)", RED_FAIL)
+                tw(ledGrad, 0.3, { Color = LED_FAIL })
+                warn("[FTA] launch error:", tostring(errRun))
             end
         else
             setStatus("•  INVALID KEY", RED_FAIL)
